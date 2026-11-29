@@ -61,7 +61,7 @@ in
       ../includes/gui.nix
       ../includes/ai-desktop.nix
       ../includes/gnome.nix
-      ../includes/gnome-cosmic.nix
+      # ../includes/gnome-cosmic.nix
       ../includes/dev.nix
       ../includes/printing.nix
       ../includes/steam.nix

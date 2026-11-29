@@ -2,27 +2,6 @@
 let
   llmAgents = llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
 
-
-  # nix-direnv 3.2.0 misbehaves when several tmux windows load the same
-  # flake-based .envrc at once, so stay on 3.1.2 (latest 3.1.x) until that's
-  # fixed upstream. resholve builds nix-direnv in two stages, so the older
-  # source has to be swapped into the inner (unresholved) derivation as well as
-  # the outer one, otherwise only the resholve wrapper gets downgraded.
-  useNixDirenv312 = drv: drv.overrideAttrs (_: {
-    version = "3.1.2";
-    src = pkgs.fetchFromGitHub {
-      owner = "nix-community";
-      repo = "nix-direnv";
-      rev = "3.1.2";
-      hash = "sha256-3qT5mSqHi+0cskdoOGPVbuSzkoWtwOHBVXUOL84dAM8=";
-    };
-  });
-  # matches the module default, which builds against the system's nix
-  nixDirenv = pkgs.nix-direnv.override { nix = config.nix.package; };
-  nixDirenvPinned = (useNixDirenv312 nixDirenv).overrideAttrs (_: {
-    src = useNixDirenv312 nixDirenv.unresholved;
-  });
-
   # environment.enableAllTerminfo = true is the one-liner version of this, but it
   # force-builds every terminal in its list, so one broken terminal blocks the
   # rebuild of every machine. The gcc 16 switch in nixpkgs broke two of them:
@@ -118,7 +97,6 @@ in
       dysk ncdu yazi inotify-tools psmisc
       btop htop fastfetch
       ffmpeg imagemagick
-      sops age
       sqlite jq yq lbzip2 p7zip cdrtools
       gcc gnumake pkg-config libyaml.dev
       python3
@@ -143,7 +121,7 @@ in
       enableFishIntegration = true;
       nix-direnv = {
         enable = true;
-        package = nixDirenvPinned;
+        # package = nixDirenvPinned;
       };
     };
 

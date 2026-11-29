@@ -2,18 +2,10 @@
 
 {
   environment.systemPackages = with pkgs; [
-    sakura alacritty ghostty
     slack
-    pulsar
     zoom-us
     libreoffice
-    insomnia
     acli
-
-    # trying out some SQL GUIs
-    sequeler beekeeper-studio dbeaver-bin
-
-    sql-formatter # node based command line sql format tool
 
     # nixpkgs puts gtk2 (marked broken ahead of its removal) in Horizon's FHS
     #  env, but the client only links GTK3, so leave it out

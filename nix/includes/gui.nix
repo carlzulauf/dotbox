@@ -17,7 +17,6 @@
     (vscode-with-extensions.override {
       vscode = vscodium;
       vscodeExtensions = (with vscode-extensions; [
-        continue.continue
         jnoortheen.nix-ide
         shopify.ruby-lsp
         stkb.rewrap

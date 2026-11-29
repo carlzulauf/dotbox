@@ -4,7 +4,7 @@
   environment.systemPackages = [
     llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.claude-desktop
     (pkgs.callPackage ../pkgs/t3code-desktop { })
-    # overbee's desktop app: GTK 4 window of WebKit tabs onto an overbee
+    # overbee's desktop app: electron wrapper for overbee dev manager
     overbee.packages.${pkgs.stdenv.hostPlatform.system}.desktop
 
     # herdr-desktop finds its own herdr-core in the store. Don't add herdr-core

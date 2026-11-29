@@ -29,7 +29,7 @@
       ../includes/printing.nix
       ../includes/dictation.nix # Parakeet on the CPU
       ../includes/gnome.nix
-      ../includes/gnome-cosmic.nix
+      # ../includes/gnome-cosmic.nix
       # not much of a gaming device, but will be used to stream games.
       # gets steam, but doesn't need the full gaming.nix
       ../includes/steam.nix
