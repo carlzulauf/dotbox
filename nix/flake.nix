@@ -35,7 +35,7 @@
     # rbbot's CLI (overbee's rbbot-cli/), on every machine as rbbot, built
     #  from its own lock (see overbee's doc/rbbot-cli.md), and overbee's
     #  desktop app on AI desktops (includes/ai-desktop.nix)
-    overbee.url = "git+ssh://git@mrks.io/~/overbee";
+    overbee.url = "github:carlzulauf/overbee";
     overbee.inputs.nixpkgs.follows = "nixpkgs";
     overbee.inputs.flake-utils.follows = "ds4/flake-utils";
   };
