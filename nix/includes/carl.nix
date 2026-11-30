@@ -2,13 +2,20 @@
 { config, pkgs, ... }:
 
 {
-  # Allow 'carl' to run nmap with sudo without a password
+  # Allow 'carl' (and the agents running as carl) to run these with sudo
+  # without a password. smartctl is for reading drive health
+  # (smartmontools is installed in defaults.nix); it can also change drive
+  # settings and start self-tests, but it can't read or write file data.
   security.sudo.extraRules = [
     {
       users = [ "carl" ];
       commands = [
         {
           command = "/run/current-system/sw/bin/nmap";
+          options = [ "NOPASSWD" ];
+        }
+        {
+          command = "/run/current-system/sw/bin/smartctl";
           options = [ "NOPASSWD" ];
         }
       ];

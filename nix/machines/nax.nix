@@ -125,6 +125,15 @@
     ];
   };
 
+  # Watch drive health (SMART) on all disks, checking every 30 minutes.
+  # `-n standby,q` skips a check, quietly, when an HDD is spun down, so smartd
+  # never wakes the sleeping IronWolfs. Warnings go to the journal
+  # (`journalctl -u smartd`) and to logged in terminals via wall.
+  services.smartd = {
+    enable = true;
+    defaults.monitored = "-a -n standby,q";
+  };
+
   services.jellyfin =
     let
       configBaseDir = "/home/carl/.local/share/jellyfin";
