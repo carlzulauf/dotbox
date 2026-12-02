@@ -70,13 +70,14 @@
     ];
   };
 
+  # vault is a plain directory inside @files, so SnapRAID sees all of sdb as a
+  # single data disk (see services.snapraid below). Bind mounted here so its
+  # old path keeps working.
   fileSystems."/mnt/vault" = {
-    device = "/dev/disk/by-uuid/3a2123a9-49bf-4786-b815-84e191158c3e";
-    fsType = "btrfs";
-    options = [
-      "defaults"
-      "subvol=/@vault"
-    ];
+    device = "/mnt/files/vault";
+    fsType = "none";
+    options = [ "bind" ];
+    depends = [ "/mnt/files" ];
   };
 
   fileSystems."/mnt/downloads" = {
@@ -106,6 +107,12 @@
     ];
   };
 
+  # Parity on sda (ocean2) protects everything SnapRAID scans on sdb (ocean1).
+  # Single parity rebuilds one failed data disk, so each physical disk must be
+  # exactly one data disk: with two data disks on sdb, losing sdb loses both
+  # and parity can't rebuild either. With one, parity is effectively a copy.
+  # SnapRAID doesn't cross subvolume boundaries, so everything to protect must
+  # live inside @files (/mnt/files). /mnt/downloads isn't protected.
   services.snapraid = {
     enable = true;
 
@@ -115,7 +122,6 @@
 
     dataDisks = {
       d1 = "/mnt/files";
-      d2 = "/mnt/vault";
     };
 
     contentFiles = [
