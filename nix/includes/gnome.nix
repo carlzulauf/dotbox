@@ -4,24 +4,6 @@
   # RDP between machines over the tailnet
   imports = [ ./remote-desktop-gnome.nix ];
 
-  # gnome-secrets needs pykcs11, whose SWIG typemap still calls Python 2's
-  # PyInt_FromLong. SWIG 4.5 dropped the compat macro, so the generated
-  # wrapper no longer compiles. Drop this once pykcs11 > 1.5.18 fixes it.
-  nixpkgs.overlays = [
-    (final: prev: {
-      pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
-        (pyFinal: pyPrev: {
-          pykcs11 = pyPrev.pykcs11.overridePythonAttrs (old: {
-            postPatch = (old.postPatch or "") + ''
-              substituteInPlace src/pykcs11.i \
-                --replace-fail PyInt_FromLong PyLong_FromLong
-            '';
-          });
-        })
-      ];
-    })
-  ];
-
   environment.systemPackages = with pkgs; [
     transmission_4-gtk
     gnome-secrets eog gnome-boxes gnome-sound-recorder gnome-music
