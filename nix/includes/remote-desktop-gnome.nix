@@ -109,7 +109,7 @@ in
       printf "{'username': <%s>, 'password': <%s>}" \
         "$(gvariant_string "$USER")" \
         "$(gvariant_string "$(< "$HOME/.config/remote-desktop/rdp-password")")" |
-        secret-tool store --collection=session \
+        secret-tool store --collection=/org/freedesktop/secrets/collection/session \
           --label="GNOME Remote Desktop RDP credentials" xdg:schema "$schema"
       grdctl rdp enable
     '';
