@@ -49,6 +49,11 @@
   # the muxes or the DMIC boost and the codec keeps them across runtime PM, so
   # setting them once when the card appears is enough.  Boost is 0-3 in 10 dB
   # steps: 2 fixes "really quiet" while 3 raises the room noise floor to ~-46 dBFS.
+  #
+  # The battery rule lets wheel write the dell-laptop charge mode and
+  # threshold files, so xps-battery works without sudo.  dell-laptop adds
+  # those files after the battery itself appears, so also run on change
+  # events (the battery sends one on every plug/unplug) and skip missing files.
   services.udev.extraRules =
     let
       micSetup = pkgs.writeShellScript "xps-mic-setup" ''
@@ -57,9 +62,17 @@
         $amixer -q -c sofsoundwire cset name='rt714 ADC 23 Mux' DMIC2
         $amixer -q -c sofsoundwire cset name='rt714 FU0E Boost' 2,2,2,2,2,2,2,2
       '';
+      batteryPerms = pkgs.writeShellScript "xps-battery-perms" ''
+        for f in charge_types charge_control_start_threshold charge_control_end_threshold; do
+          [ -e "/sys$1/$f" ] || continue
+          ${pkgs.coreutils}/bin/chgrp wheel "/sys$1/$f"
+          ${pkgs.coreutils}/bin/chmod g+w "/sys$1/$f"
+        done
+      '';
     in
     ''
       ACTION=="add", SUBSYSTEM=="sound", KERNEL=="controlC*", ATTRS{id}=="sofsoundwire", RUN+="${micSetup}"
+      ACTION=="add|change", SUBSYSTEM=="power_supply", KERNEL=="BAT0", RUN+="${batteryPerms} %p"
     '';
 
   # PipeWire's v4l2 monitor offers each of the 32 raw IPU7 capture nodes as a
@@ -104,6 +117,12 @@
   };
 
   environment.systemPackages = with pkgs; [
+    # Show/set the Dell charge mode (Standard, Fast, Adaptive, Trickle, Custom)
+    (writeShellApplication {
+      name = "xps-battery";
+      runtimeInputs = [ coreutils gnused gawk gnugrep systemd ];
+      text = builtins.readFile ./xps-battery.sh;
+    })
     virt-manager
     signal-cli
     # burpsuite # pentesting
