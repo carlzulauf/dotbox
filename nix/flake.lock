@@ -236,7 +236,8 @@
         "nixpkgs-master": "nixpkgs-master",
         "overbee": "overbee",
         "puma-dev": "puma-dev",
-        "voxtype": "voxtype"
+        "voxtype": "voxtype",
+        "xps-battery": "xps-battery"
       }
     },
     "systems": {
@@ -290,6 +291,30 @@
       "original": {
         "owner": "peteonrails",
         "repo": "voxtype",
+        "type": "github"
+      }
+    },
+    "xps-battery": {
+      "inputs": {
+        "flake-utils": [
+          "ds4",
+          "flake-utils"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796702441,
+        "narHash": "sha256-nPR2HDiJCXwPloCe8lgoDBLCr+B3k80ahZ2vXXqApk0=",
+        "owner": "carlzulauf",
+        "repo": "xps-battery",
+        "rev": "8a51b6e749bc56ecf5e8491bd2f8cf15fe15209c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "carlzulauf",
+        "repo": "xps-battery",
         "type": "github"
       }
     }

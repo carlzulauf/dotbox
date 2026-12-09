@@ -38,6 +38,11 @@
     overbee.url = "github:carlzulauf/overbee";
     overbee.inputs.nixpkgs.follows = "nixpkgs";
     overbee.inputs.flake-utils.follows = "ds4/flake-utils";
+
+    # Dell charge mode CLI, GTK app and udev rule (machines/xps.nix)
+    xps-battery.url = "github:carlzulauf/xps-battery";
+    xps-battery.inputs.nixpkgs.follows = "nixpkgs";
+    xps-battery.inputs.flake-utils.follows = "ds4/flake-utils";
   };
 
   outputs = {
