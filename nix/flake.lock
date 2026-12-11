@@ -190,11 +190,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796675322,
-        "narHash": "sha256-lvtQO2tIvCY/QWR6uc/s0DNq1gDUuaevqUa72LlUjkA=",
+        "lastModified": 1796971679,
+        "narHash": "sha256-UnsK6c1wl0tDnmQwXFaT1DGnh28J9VhB4MUIIDzlA6Y=",
         "owner": "carlzulauf",
         "repo": "overbee",
-        "rev": "a2dab05f2a9ab2e5e1ada81c91d7498809332801",
+        "rev": "8d277258e2978269da518d083f10c60ea4ce4eae",
         "type": "github"
       },
       "original": {
@@ -305,11 +305,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796702441,
-        "narHash": "sha256-nPR2HDiJCXwPloCe8lgoDBLCr+B3k80ahZ2vXXqApk0=",
+        "lastModified": 1796963714,
+        "narHash": "sha256-tUgiLiXxAAxi9zrBJvnnUq9xrtscLos1VfRiOoGcLDk=",
         "owner": "carlzulauf",
         "repo": "xps-battery",
-        "rev": "8a51b6e749bc56ecf5e8491bd2f8cf15fe15209c",
+        "rev": "4a24bd2f4d33655e561bb9658c1bc6b2d2011eb2",
         "type": "github"
       },
       "original": {
