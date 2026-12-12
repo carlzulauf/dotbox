@@ -145,8 +145,11 @@ class Script
   # with. The /etc/nixos copy wins, and replaces the repo copy when that is
   # missing or different. Only done for the machine being installed on, and
   # never for generic, which is installed on whatever hardware is at hand.
+  # Hand-written ones (nirvm, phx: their disk layouts live there) are never
+  # replaced.
   def sync_hardware_config
     return [] if host != self.class.default_host || host == "generic"
+    return [] if hand_written_hardware_config?
 
     installed = "/etc/nixos/hardware-configuration.nix"
     return [] unless File.exist?(installed)
@@ -157,6 +160,13 @@ class Script
 
   def hardware_config
     File.join(config_dir, "hardware", "#{host}.nix")
+  end
+
+  # nixos-generate-config opens every file it writes with this warning, so a
+  # checked-in file without it was written by hand.
+  def hand_written_hardware_config?
+    File.exist?(hardware_config) &&
+      !File.foreach(hardware_config).first(3).join.include?("Do not modify this file!")
   end
 
   # Hosts without a checked-in hardware config (generic, or another machine's

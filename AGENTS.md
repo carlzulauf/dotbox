@@ -2,13 +2,16 @@
 
 ## Repo Organization
 
-* bin/ - `install_nix`, `install_dotfiles`, `nirvm` (creates the niri VM), and
-  `puma_dev_ca` (generates a machine's puma-dev CA).
+* bin/ - `install_nix`, `install_dotfiles`, `nirvm` (creates the niri VM),
+  `puma_dev_ca` (generates a machine's puma-dev CA), and `installer_stick`
+  (builds a host's offline USB installer, see docs/rise-of-phx).
 * nix/ - NixOS flake. Every `nix/machines/<host>.nix` is a host, built with
   `nix/includes/` modules. See nix/README.md.
 * nix/pkgs - Local packages; upstream releases are pinned in `nvfetcher.toml`.
 * nix/hardware, nix/puma-dev - Each machine's hardware-configuration.nix and
   puma-dev CA cert, checked in by `bin/install_nix`. Commit them when they change.
+  nirvm's and phx's hardware files are hand-written (phx's holds its disko
+  layout); never replace them with nixos-generate-config output.
 * home/ - Dotfiles symlinked to the user's home directory.
 * home-files/ - Dotfiles copied to the user's home directory.
 * hooks/ - Scripts executed after dotfiles are installed.

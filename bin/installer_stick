@@ -1,0 +1,191 @@
+#!/usr/bin/env ruby
+
+# === Installer Stick Builder ===
+# Builds the USB installer for a host (see docs/rise-of-phx): a live ISO with
+# the host's prebuilt system, its disko script, and an age-encrypted payload
+# of git bundles of dotbox and dotbox-private, which `install-<host>` on the
+# stick clones into ~/projects with their real remotes.
+# Every command is printed before it runs, so they can be run by hand too.
+#
+# Usage (from dotbox dir):
+#   bin/installer_stick [options] <host>
+#
+# Options:
+#       --reuse-payload   Keep tmp/rise-of-<host>/payload.tar.age from an
+#                         earlier run instead of bundling and encrypting again
+#                         (its bundles won't have newer commits)
+#   -h, --help            Show this help message
+#
+# The host needs a disko layout and an install-<host> output in nix/flake.nix
+# (mkInstaller). Both repos have to be clean: bundles carry commits only, and
+# the flake only builds what git tracks. Writing the stick is left to you:
+# the dd command is printed at the end.
+#
+# Requirements: ruby, git, nix (flakes), age (run from nixpkgs if missing)
+
+require 'fileutils'
+require 'optparse'
+require 'open3'
+
+class Script
+  DOTBOX_DIR = File.expand_path("..", __dir__)
+
+  Command = Struct.new(:argv, :env) do
+    def to_s
+      [*env.map { |k, v| "#{k}=#{v}" }, *argv].join(" ")
+    end
+  end
+
+  attr_reader :host, :reuse_payload
+
+  def self.start(argv)
+    new(argv).()
+  end
+
+  def initialize(argv)
+    @reuse_payload = false
+    rest = OptionParser.new do |op|
+      op.banner = "Usage: bin/installer_stick [options] <host>"
+      op.on("--reuse-payload", "Reuse the payload from an earlier run") { @reuse_payload = true }
+      op.on("-h", "--help") do
+        puts op
+        exit
+      end
+    end.parse(argv)
+    @host = rest.first or abort "Which host? Usage: bin/installer_stick [options] <host>"
+  end
+
+  def call
+    commands =
+      if reuse_payload
+        abort "No #{payload_file} to reuse." unless File.exist?(payload_file)
+        [build_iso]
+      else
+        repos.each { |repo| check_clean(repo) }
+        [*bundle_repos, encrypt_payload, build_iso]
+      end
+
+    puts "Commands to run:"
+    commands.each { |command| puts " $ #{command}" }
+    puts
+
+    FileUtils.mkdir_p(work_dir)
+    unless reuse_payload
+      FileUtils.rm_rf(payload_dir)
+      FileUtils.mkdir_p(payload_dir)
+      write_repos_txt
+    end
+    begin
+      commands.each { |command| run(command) }
+    ensure
+      FileUtils.rm_rf(payload_dir)
+    end
+    print_next_steps
+  end
+
+  private
+
+  Repo = Struct.new(:name, :dir)
+
+  def repos
+    @repos ||= [
+      Repo.new("dotbox", DOTBOX_DIR),
+      Repo.new("dotbox-private", File.expand_path("../dotbox-private", DOTBOX_DIR)),
+    ].select { |repo| File.directory?(File.join(repo.dir, ".git")) }
+  end
+
+  def work_dir
+    File.join(DOTBOX_DIR, "tmp", "rise-of-#{host}")
+  end
+
+  def payload_dir
+    File.join(work_dir, "payload")
+  end
+
+  def payload_file
+    File.join(work_dir, "payload.tar.age")
+  end
+
+  def iso_link
+    File.join(work_dir, "iso")
+  end
+
+  def git(repo, *args)
+    out, status = Open3.capture2("git", "-C", repo.dir, *args, err: File::NULL)
+    status.success? ? out.rstrip : nil
+  end
+
+  def check_clean(repo)
+    dirty = git(repo, "status", "--porcelain")
+    abort "#{repo.dir} has uncommitted changes; commit them first:\n#{dirty}" unless dirty.to_s.empty?
+    abort "#{repo.dir} isn't on a branch." unless git(repo, "symbolic-ref", "--short", "HEAD")
+    abort "#{repo.dir} has no origin remote." unless git(repo, "remote", "get-url", "origin")
+
+    ahead = git(repo, "rev-list", "--count", "@{upstream}..HEAD").to_i
+    warn "Note: #{repo.name} is #{ahead} commit(s) ahead of upstream. The stick carries them; push so other machines see them." if ahead > 0
+  end
+
+  # One line per repo: name, origin URL, checked-out branch.
+  def write_repos_txt
+    lines = repos.map do |repo|
+      [repo.name, git(repo, "remote", "get-url", "origin"), git(repo, "symbolic-ref", "--short", "HEAD")].join(" ")
+    end
+    File.write(File.join(payload_dir, "repos.txt"), lines.join("\n") + "\n")
+  end
+
+  def bundle_repos
+    repos.map do |repo|
+      command("git", "-C", repo.dir, "bundle", "create", File.join(payload_dir, "#{repo.name}.bundle"), "--all")
+    end
+  end
+
+  # age prompts for the passphrase twice. Only the encrypted file outlives
+  # this script; the plaintext payload directory is removed either way.
+  def encrypt_payload
+    command("bash", "-o", "pipefail", "-c",
+      "tar -C #{payload_dir} -c . | #{age} --passphrase --output #{payload_file}")
+  end
+
+  def age
+    in_path?("age") ? "age" : "nix run nixpkgs#age --"
+  end
+
+  def build_iso
+    command(
+      "nix", "build", "--impure",
+      "#{DOTBOX_DIR}/nix#nixosConfigurations.install-#{host}.config.system.build.isoImage",
+      "--out-link", iso_link,
+      env: { "INSTALLER_PAYLOAD" => payload_file }
+    )
+  end
+
+  def command(*argv, env: {})
+    Command.new(argv, env)
+  end
+
+  def run(command)
+    return if system(command.env, *command.argv)
+
+    abort "Command failed: #{command}"
+  end
+
+  def in_path?(name)
+    ENV.fetch("PATH", "").split(File::PATH_SEPARATOR).any? { |dir| File.executable?(File.join(dir, name)) }
+  end
+
+  def print_next_steps
+    iso = Dir.glob(File.join(iso_link, "iso", "*.iso")).first or abort "No ISO in #{iso_link}/iso"
+    size = File.size(iso) / 1024.0**3
+
+    puts
+    puts "Built #{iso} (#{format('%.1f', size)} GiB)"
+    puts
+    puts "USB disks:"
+    system("lsblk", "--nodeps", "--output", "NAME,TRAN,SIZE,MODEL,SERIAL")
+    puts
+    puts "Rehearse it in a VM first (docs/rise-of-phx), then write it to the stick:"
+    puts " # dd if=#{iso} of=/dev/disk/by-id/usb-... bs=4M oflag=direct conv=fsync status=progress"
+  end
+end
+
+Script.start(ARGV)
