@@ -26,11 +26,11 @@
         "pinned": false,
         "src": {
             "name": null,
-            "sha256": "sha256-oTZI7w2SmMxrXVP0doEFdQ3AifSjinjqJ7+o5IreekU=",
+            "sha256": "sha256-rgdPSRFqAxLxQnS77RQONukf0ftNP/aHlZcP6cJzM6k=",
             "type": "url",
-            "url": "https://github.com/pingdotgg/t3code/releases/download/v0.1.14/T3-Code-x86_64.AppImage"
+            "url": "https://github.com/pingdotgg/t3code/releases/download/v0.1.15/T3-Code-x86_64.AppImage"
         },
-        "version": "0.1.14"
+        "version": "0.1.15"
     },
     "vscode-toggle-quotes": {
         "cargoLock": null,

@@ -37,9 +37,12 @@ let
     #  libraries, which voxtype's flake doesn't declare
     buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.oniguruma pkgs.sqlite ];
     # Gives end_streaming(), batch fallback transcription included, a 100ms
-    #  wall-clock deadline, which a busy build host can miss
+    #  wall-clock deadline, which a busy build host can miss. The OAuth test
+    #  re-binds a port it just closed, which a concurrently forking test can
+    #  still hold (upstream's own notes put it at PortsBusy ~1 in 5 runs)
     checkFlags = (old.checkFlags or [ ]) ++ [
       "--skip=daemon::tests::streaming_stop_watchdog_recovers_when_backend_never_ends"
+      "--skip=meeting::actions::oauth::tests::connecting_registers_a_public_client_and_saves_tokens"
     ];
   });
 
