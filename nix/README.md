@@ -8,7 +8,8 @@ This repository manages infrastructure for multiple NixOS systems (desktops, lap
 *   **`flake.nix`**: The entry point defining all outputs. It generates a configuration for every `machines/{hostname}.nix`.
 *   **`configuration.nix`**: Base Nix settings applied to all hosts (the extra cache.numtide.com binary cache).
 *   **`machines/`**: Contains host-specific configurations (`{hostname}.nix`). These files handle hardware-specific drivers, storage mounts, service toggles, and each host's `system.stateVersion`.
-*   **`hardware/`**: Each host's generated `hardware-configuration.nix`, as `{hostname}.nix`. `bin/install_nix` checks these in from `/etc/nixos`; hosts without one (and `generic`) build with `/etc/nixos/hardware-configuration.nix`, which needs `--impure`.
+*   **`hardware/`**: Each host's generated `hardware-configuration.nix`, as `{hostname}.nix`. `bin/install_nix` checks these in from `/etc/nixos`; hosts without one (and `generic`) build with `/etc/nixos/hardware-configuration.nix`, which needs `--impure`. A few are hand-written instead (nirvm, and phx with its [disko](https://github.com/nix-community/disko) disk layout); install_nix never replaces those.
+*   **`installer.nix`**: A host's USB installer stick: a live ISO carrying its prebuilt system and disko script, which wipes the disk and installs offline. Built by `bin/installer_stick <host>` from the `install-<host>` output (just phx so far). See [docs/rise-of-phx](../docs/rise-of-phx/index.html).
 *   **`includes/`**: Reusable modules for shared features:
     *   `defaults.nix`: Global settings (fish shell, network-manager, nix-ld, tailscale, openssh).
     *   `carl.nix`: User account setup and service credentials (Syncthing, etc.).
@@ -18,7 +19,7 @@ This repository manages infrastructure for multiple NixOS systems (desktops, lap
 
 ### The Installer (`bin/install_nix`)
 The script `bin/install_nix` rebuilds straight from this directory (the flake only sees git-tracked files, so `git add` new ones):
-1.  Copies this machine's `/etc/nixos/hardware-configuration.nix` to `hardware/{hostname}.nix` when that is missing or different (commit the result), and the same for its puma-dev CA cert in `puma-dev/`.
+1.  Copies this machine's `/etc/nixos/hardware-configuration.nix` to `hardware/{hostname}.nix` when that is missing or different, unless the checked-in one is hand-written (commit the result), and the same for its puma-dev CA cert in `puma-dev/`.
 2.  Rebuilds with [nh](https://github.com/nix-community/nh) (`nh os switch` or `nh os boot`), as you, with sudo only for activation. With `--upgrade` it passes `--update`, so nh updates every flake input in `flake.lock` here first. `--no-rebuild` skips the update and rebuild, whatever else is passed.
 
 3.  With `--gc`, runs `nh clean all` afterwards, keeping the host's `configurationLimit` generations (or `--gc=N` / `--gc=30d`; a tighter trim reinstalls the boot loader so no stale entries are left). A weekly `nh clean` timer does the same on every host.
@@ -39,7 +40,7 @@ The `flake.nix` defines a system for each file in `machines/`:
 | **nixd** | Custom Desktop | |
 | **nirvm** | niri VM (libvirt guest on frix) | niri + DankMaterialShell; created with `bin/nirvm create`, hand-written `hardware/nirvm.nix` also builds its disk image; VNC on 5900 via ReFrame. |
 | **obak** | Offsite Backup Server | |
-| **phx** | GPD WinMax (Handheld PC) | |
+| **phx** | GPD Win Max 2 (2023, Ryzen 7 7840U) | Handheld Daemon owns TDP and controls (no power-profiles-daemon, TLP or GPD PPT); hand-written `hardware/phx.nix` with a disko layout; installed from the `install-phx` stick (`bin/installer_stick phx`). |
 | **xps** | Work XPS Laptop | |
 | **xtv** | TV / Media Device | |
 

@@ -43,6 +43,11 @@
     xps-battery.url = "github:carlzulauf/xps-battery";
     xps-battery.inputs.nixpkgs.follows = "nixpkgs";
     xps-battery.inputs.flake-utils.follows = "ds4/flake-utils";
+
+    # Declarative disk layouts (hardware/phx.nix). Their scripts also
+    #  partition the disk from an installer stick (installer.nix)
+    disko.url = "github:nix-community/disko";
+    disko.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs = {
@@ -101,10 +106,20 @@
       inherit specialArgs;
       modules = [ ./iso.nix ];
     };
+    # A live ISO that wipes <host>'s disk with its disko layout and installs
+    # its prebuilt system offline. See docs/rise-of-phx. Built --impure by
+    # bin/installer_stick: the encrypted repo bundles come from
+    # $INSTALLER_PAYLOAD.
+    mkInstaller = host: nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      specialArgs = specialArgs // { target = self.nixosConfigurations.${host}; };
+      modules = [ ./installer.nix ];
+    };
   in
   {
     nixosConfigurations = nixpkgs.lib.genAttrs hosts mkHost // {
       iso = mkIso;
+      install-phx = mkInstaller "phx";
     };
   };
 }

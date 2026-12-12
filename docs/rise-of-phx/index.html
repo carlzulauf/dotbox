@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rise of phx: reinstalling the GPD Win Max 2 from a USB stick</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --fg: #1d1c1a; --muted: #6b6760; --rule: #e4e0d8;
+    --card: #ffffff; --code-bg: #f3f1ec; --accent: #c2410c; --accent-soft: #fff1e8;
+    --hi: #b91c1c; --hi-soft: #fde8e8; --med: #b45309; --med-soft: #fdf2e0;
+    --lo: #4d6b3a; --lo-soft: #ebf3e4; --chk: #2f5d8a; --chk-soft: #e6eef7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161513; --fg: #ebe8e2; --muted: #a29d94; --rule: #34312c;
+      --card: #1e1d1a; --code-bg: #24221f; --accent: #fb923c; --accent-soft: #2e2016;
+      --hi: #f87171; --hi-soft: #351b1b; --med: #fbbf24; --med-soft: #33281a;
+      --lo: #a3c48a; --lo-soft: #1f2a19; --chk: #8db8e3; --chk-soft: #1a2633;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 2.2rem; line-height: 1.15; margin: 0 0 8px; letter-spacing: -0.02em; }
+  h2 { font-size: 1.45rem; margin: 56px 0 12px; padding-top: 12px; border-top: 1px solid var(--rule); }
+  h3 { font-size: 1.1rem; margin: 28px 0 8px; }
+  p, li { max-width: 72ch; }
+  a { color: var(--accent); }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  code { font: 0.88em/1.5 ui-monospace, "JetBrains Mono", Menlo, monospace;
+    background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 8px; overflow-x: auto;
+    font: 13px/1.55 ui-monospace, "JetBrains Mono", Menlo, monospace; border: 1px solid var(--rule); }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  .tldr { background: var(--accent-soft); border-left: 4px solid var(--accent);
+    padding: 16px 20px; border-radius: 0 8px 8px 0; margin: 24px 0; }
+  .tldr p { margin: 6px 0; }
+  nav.toc { columns: 2; column-gap: 32px; font-size: 0.95rem; margin: 16px 0 0; padding: 0; list-style: none; }
+  nav.toc a { text-decoration: none; }
+  nav.toc li { break-inside: avoid; margin: 2px 0; }
+  .flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 20px 0; }
+  .flow .step { background: var(--card); border: 1px solid var(--rule); border-radius: 10px;
+    padding: 12px 14px; font-size: 0.9rem; }
+  .flow .step b { display: block; font-size: 0.78rem; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--accent); margin-bottom: 4px; }
+  .flow .step .where { color: var(--muted); font-size: 0.8rem; }
+  @media (max-width: 720px) { .flow { grid-template-columns: 1fr; } nav.toc { columns: 1; } }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92rem; margin: 12px 0; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--rule); }
+  th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  td p { margin: 0 0 6px; }
+  .tag { display: inline-block; font-size: 0.72rem; font-weight: 600; padding: 2px 8px;
+    border-radius: 999px; white-space: nowrap; }
+  .hi { color: var(--hi); background: var(--hi-soft); }
+  .med { color: var(--med); background: var(--med-soft); }
+  .lo { color: var(--lo); background: var(--lo-soft); }
+  .chk { color: var(--chk); background: var(--chk-soft); }
+  details { margin: 10px 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  .note { color: var(--muted); font-size: 0.9rem; }
+  ol.phase > li { margin: 10px 0; }
+  .checklist li { list-style: none; margin-left: -20px; }
+  .checklist li::before { content: "☐ "; color: var(--muted); }
+  .files td:first-child { white-space: nowrap; }
+  footer { margin-top: 64px; color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--rule); padding-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Rise of phx</h1>
+<p class="sub">Audit of <code>nix/machines/phx.nix</code>, and a plan for a USB stick that installs phx onto its blank 2 TB SSD and boots it straight into a ready NixOS. Revised 2026-12-11 with your decisions and <b>implemented</b> (uncommitted) against nixpkgs <code>27.05.20261201</code> (kernel 7.3.7). Section 5 maps the changes.</p>
+
+<div class="tldr">
+  <p><b>Settled:</b> plain ext4, no disk encryption. One 2 TB SSD; Windows and the second SSD (buttress) are gone. Add <code>ai-desktop.nix</code> and <code>dictation.nix</code>. Handheld Daemon (hhd) from first boot, with GPD's ryzenadj PPT turned off. A fresh identity, since the old install is already wiped. A fat stick.</p>
+  <p><b>The config needs a real hardware file</b>, built from scratch since there's nothing left to generate one from. It also needs a few fixes: a duplicate IMU driver, Ollama silently running on the CPU, and TLP quietly turning on once hhd replaces power-profiles-daemon.</p>
+  <p><b>The stick is fully offline.</b> phx's whole system is built on frix ahead of time and goes on the stick, with a <a href="https://github.com/nix-community/disko">disko</a> partitioning script and an age-encrypted bundle of dotbox and dotbox-private with full git history. On phx: boot the stick, run <code>install-phx</code>, and enter two secrets. After one reboot you log in to GNOME with dotfiles installed and both repos in <code>~/projects</code>, pointing at their real remotes.</p>
+</div>
+
+<nav>
+  <ul class="toc">
+    <li><a href="#decisions">1. Decisions</a></li>
+    <li><a href="#audit">2. Config audit</a></li>
+    <li><a href="#hardware">3. Using the hardware</a></li>
+    <li><a href="#design">4. How the stick works</a></li>
+    <li><a href="#changes">5. Repo changes</a></li>
+    <li><a href="#build">6. Build, rehearse, write</a></li>
+    <li><a href="#install">7. Install day</a></li>
+    <li><a href="#firstboot">8. First boot</a></li>
+    <li><a href="#risks">9. Risks and fallbacks</a></li>
+  </ul>
+</nav>
+
+<div class="flow">
+  <div class="step"><b>1 · Config</b>Hand-written hardware file and disko layout, the audit fixes, hhd, and dictation. Build phx purely.<div class="where">on frix · review + commit</div></div>
+  <div class="step"><b>2 · Stick</b><code>bin/installer_stick phx</code>, rehearse in a VM, then dd to USB.<div class="where">on frix · a few minutes once committed</div></div>
+  <div class="step"><b>3 · Install</b>Boot the stick, run <code>install-phx</code>, reboot, log in, rejoin the tailnet and Syncthing.<div class="where">on phx · ~30 min (est.)</div></div>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="decisions">1. Decisions</h2>
+<table>
+  <thead><tr><th style="width:150px">Question</th><th>Decision</th><th>What follows</th></tr></thead>
+  <tbody>
+    <tr><td>Disk</td><td>Plain ext4 on the single 2 TB SSD. No LUKS.</td><td>A 1 GiB ESP, the rest ext4, and zram for swap. No boot-time prompt, so the initrd keyboard question goes away.</td></tr>
+    <tr><td>Windows</td><td>Gone.</td><td>Drop <code>boot.loader.systemd-boot.windows</code>.</td></tr>
+    <tr><td><code>/mnt/buttress</code></td><td>Gone with the second SSD.</td><td>Drop the mount.</td></tr>
+    <tr><td>Parity with xps</td><td>Both <code>ai-desktop.nix</code> and <code>dictation.nix</code>.</td><td>Dictation uses Parakeet on the CPU, as on enix's older 5800U, plus Whisper on the 780M through Vulkan for the alternate key (<a href="#hardware">§3</a>).</td></tr>
+    <tr><td>TDP / controls</td><td>hhd from first boot; GPD's PPT block commented out.</td><td>Commenting out the block alone would leave <code>hardware.gpd.ppt</code> on with its default limits (it defaults to enabled), so it also needs <code>enable = false</code>. hhd's adjustor replaces power-profiles-daemon, and that is what makes nixos-hardware turn TLP <em>on</em>, so TLP needs <code>enable = false</code> as well.</td></tr>
+    <tr><td>Identity</td><td>Fresh. The old install is wiped, and no backups were taken.</td><td>On first boot: <code>tailscale up</code>, re-pair Syncthing, and clear the stale <code>phx</code> known_hosts entries elsewhere (<a href="#firstboot">§8</a>). Anything unpushed or unsynced on the old phx is lost.</td></tr>
+    <tr><td>Stick</td><td>Fat: the prebuilt closure on the stick.</td><td>No network or evaluation on phx. Measured: a 30.3 GiB closure makes an <b>11.9 GB (11.1 GiB) ISO</b>. A 16 GB stick fits it; 32 GB leaves room.</td></tr>
+    <tr><td>stateVersion</td><td>Bump to <code>"27.05"</code>.</td><td>It's a fresh install with no state to preserve.</td></tr>
+  </tbody>
+</table>
+<p class="note">The repo bundle on the stick stays age-encrypted. That's not disk encryption: dotbox-private carries <code>ssh/</code> and <code>wireguard/</code> private keys, which shouldn't sit in plaintext on a thumb drive or in frix's world-readable Nix store.</p>
+
+<!-- ============================================================ -->
+<h2 id="audit">2. Config audit</h2>
+<p>Checked against the locked nixos-hardware <code>gpd/win-max-2/2023</code> module. It pulls in <code>common/cpu/amd</code>, <code>amd-pstate</code>, <code>gpu/amd</code>, <code>pc/laptop</code>, <code>pc/ssd</code>, <code>hidpi</code>, GPD's PPT, and an out-of-tree BMI260 driver. I evaluated the current config, and the proposed one below, on frix with no warnings.</p>
+
+<table>
+  <thead><tr><th style="width:90px">Severity</th><th>Finding</th><th>Change</th></tr></thead>
+  <tbody>
+    <tr><td><span class="tag hi">blocker</span></td>
+      <td><p><b>No <code>nix/hardware/phx.nix</code></b>, and nothing left to generate one from. phx has only ever built <code>--impure</code> from its own <code>/etc/nixos</code>, so its system can't be prebuilt anywhere else.</p></td>
+      <td>A hand-written <code>hardware/phx.nix</code>: the standard 7840U laptop initrd set, plus a disko layout that partitions the SSD from the stick and also supplies <code>fileSystems</code>. On first boot, diff it against <code>nixos-generate-config --no-filesystems</code> and fold in any gaps.</td></tr>
+    <tr><td><span class="tag med">medium</span></td>
+      <td><p><b>TLP turns on behind hhd's back.</b> nixos-hardware's <code>pc/laptop</code> enables TLP whenever power-profiles-daemon and tuned are both off. Turning ppd off for hhd would start TLP, and hhd and TLP would fight over the CPU's energy settings.</p></td>
+      <td><code>services.tlp.enable = false</code> next to <code>power-profiles-daemon.enable = false</code>. Evaluated: both resolve to off and hhd to on.</td></tr>
+    <tr><td><span class="tag med">medium</span></td>
+      <td><p><b>Duplicate IMU driver.</b> Kernel 7.3 drives the BMI260 in-tree: <code>modinfo bmi270_i2c</code> lists <code>acpi*:BMI0160:*</code>, the ACPI ID GPD ships. The out-of-tree <code>bmi260</code> module from nixos-hardware races it for the device, and must rebuild against every <code>linuxPackages_latest</code> bump.</p></td>
+      <td><code>hardware.sensor.iio.bmi260.enable = false</code>, keep the <code>bmi160_*</code> blacklist (it claims BMI0160 too), and set <code>hardware.sensor.iio.enable = true</code> explicitly. hhd reads the gyro through IIO either way.</td></tr>
+    <tr><td><span class="tag med">medium</span></td>
+      <td><p><b>Ollama runs on the CPU.</b> <code>ai.nix</code> gives phx <code>ollama-vulkan</code>, which skips integrated GPUs unless <code>OLLAMA_IGPU_ENABLE=1</code> is set, the same trap found on frix.</p></td>
+      <td>Set it. The 780M gets used.</td></tr>
+    <tr><td><span class="tag med">medium</span></td>
+      <td><p><b><code>bin/install_nix</code> would overwrite a hand-written hardware file.</b> If <code>/etc/nixos/hardware-configuration.nix</code> ever appears on phx, install_nix copies it over <code>hardware/phx.nix</code> and loses the disko layout. nirvm already has the same latent bug.</p></td>
+      <td>Only sync over files that carry nixos-generate-config's <em>"Do not modify this file!"</em> header.</td></tr>
+    <tr><td><span class="tag lo">low</span></td>
+      <td><p><b>Open WebUI autostarts, and it and Ollama listen on <code>0.0.0.0</code></b>, on a roaming battery device. Open WebUI is a heavy build from nixpkgs-master.</p></td>
+      <td>Match xps (<code>127.0.0.1</code>) and frix (no autostart).</td></tr>
+    <tr><td><span class="tag lo">low</span></td>
+      <td><p><b>Dead config:</b> the Windows entry (a <code>HD1b</code> EFI handle), <code>/mnt/buttress</code>, the PPT block, and commented-out COSMIC and kernelParams blocks.</p></td>
+      <td>Delete them; comment out the PPT block per your call.</td></tr>
+    <tr><td><span class="tag lo">low</span></td>
+      <td><p><b>No swap</b> on the new layout, and <code>configurationLimit = 5</code> is sized for a 512 MB ESP.</p></td>
+      <td><code>zramSwap.enable = true</code>; a 1 GiB ESP with a limit of 10, as on frix and xps.</td></tr>
+    <tr><td><span class="tag lo">tidy</span></td>
+      <td><p>The README row says "GPD WinMax (Handheld PC)" with no notes.</p></td>
+      <td>"GPD Win Max 2 (2023, 7840U)", with notes on hhd, disko and the installer stick.</td></tr>
+  </tbody>
+</table>
+<p class="note">Already fine and kept: <code>amd_pstate=active</code>; amdgpu in the initrd; weekly fstrim; fwupd; <code>linuxPackages_latest</code>; lid closing to lock; the gaming (Steam with the gamescope session), dev and printing includes.</p>
+
+<!-- ============================================================ -->
+<h2 id="hardware">3. Using the hardware</h2>
+<table>
+  <thead><tr><th style="width:170px">Hardware</th><th>Plan</th><th style="width:90px">Status</th></tr></thead>
+  <tbody>
+    <tr><td>Radeon 780M (RDNA3 iGPU)</td><td>Ollama through Vulkan with <code>OLLAMA_IGPU_ENABLE=1</code>. Whisper dictation through Vulkan (<code>dotbox.dictation.vulkan</code>) on the alternate key. Mesa VA-API video decode comes by default. ROCm has no support for gfx1103, so it stays off.</td><td><span class="tag lo">config</span></td></tr>
+    <tr><td>Zen 4 CPU (8C/16T)</td><td>Parakeet dictation on Super+Q, which already runs fine on enix's 5800U. amd-pstate EPP, steered by hhd's power profiles.</td><td><span class="tag lo">config</span></td></tr>
+    <tr><td>TDP, gamepad, back buttons, gyro</td><td>hhd with the adjustor (TDP via <code>acpi_call</code>) and the UI. hhd 4.1.12 in this nixpkgs lists the Win Max 2 2023 (DMI <code>G1619-04</code>), with its button mappings, power button handling and a 28 W TDP ceiling. Its built-in power-profiles server stands in for power-profiles-daemon, so GNOME's power mode menu should keep working.</td><td><span class="tag chk">verify</span></td></tr>
+    <tr><td>BMI260 IMU</td><td>The in-tree <code>bmi270</code> driver feeds iio-sensor-proxy (auto-rotate) and hhd (gyro).</td><td><span class="tag chk">verify</span></td></tr>
+    <tr><td>XDNA NPU</td><td>The kernel has <code>amdxdna</code>, but nothing in nixpkgs uses it yet. Skipped.</td><td><span class="tag lo">skip</span></td></tr>
+    <tr><td>High-DPI panel</td><td>GNOME fractional scaling (<code>scale-monitor-framebuffer</code>) plus the shared <code>xwayland-native-scaling</code> and <code>autoclose-xwayland</code>, as on frix.</td><td><span class="tag lo">config</span></td></tr>
+    <tr><td>Fingerprint reader</td><td>Unknown sensor. <code>lsusb</code> on first boot; if libfprint supports it, turn on <code>services.fprintd</code> (enix needed a custom package for its Synaptics sensor).</td><td><span class="tag chk">verify</span></td></tr>
+    <tr><td>Wi-Fi, Bluetooth, USB4, SD reader</td><td>Redistributable firmware (via <code>not-detected.nix</code>), bolt from GNOME, and <code>sdhci_pci</code> plus <code>rtsx_pci_sdmmc</code> in the initrd list in case either is the card reader.</td><td><span class="tag chk">verify</span></td></tr>
+  </tbody>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="design">4. How the stick works</h2>
+<p>A new flake output, <code>nixosConfigurations.install-phx</code>, is a live GNOME ISO built from <code>nix/installer.nix</code>, which takes the <em>target</em> host's configuration as an argument. Everything the installer runs comes from that config, so the stick and the installed system can't disagree.</p>
+
+<table>
+  <thead><tr><th>On the stick</th><th>What it is</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>phx's system toplevel</td><td>The complete, already-built closure, via <code>isoImage.storeContents</code>.</td><td><code>nixos-install --system &lt;path&gt;</code> copies it from the stick: no evaluation, no downloads, and exactly what was built on frix.</td></tr>
+    <tr><td>phx's disko script</td><td><code>config.system.build.destroyFormatMount</code>: unmount, wipe, partition, mkfs and mount at <code>/mnt</code>, with its tools in its closure.</td><td>The same layout the installed system mounts. Partitions are mounted by partlabel, so the installed system doesn't depend on the device path.</td></tr>
+    <tr><td><code>/iso/rise/payload.tar.age</code></td><td>age-encrypted (passphrase) tarball: <code>dotbox.bundle</code> and <code>dotbox-private.bundle</code> (<code>git bundle --all</code>), plus <code>repos.txt</code> (name, origin URL, branch).</td><td>Full git history with real remotes, and dotbox-private's keys never stored in plaintext.</td></tr>
+  </tbody>
+</table>
+
+<p><b>Wrong-machine guard.</b> No by-id was captured before the wipe, so disko targets <code>/dev/nvme0n1</code>, the only NVMe disk in phx. A USB stick can never be <code>nvme0n1</code>. <code>install-phx</code> also refuses to run unless the DMI product name is <code>G1619-*</code> (the Win Max 2) and there's exactly one NVMe disk, and it shows the model and size and wants <code>phx</code> typed before wiping.</p>
+
+<p><b>Why bundles?</b> The existing <code>iso.nix</code> copies the flake source, which holds only git-tracked files and no <code>.git</code>: a dead tree, not a checkout. dotbox-private also clones from <code>git@mrks.io</code>, which needs keys a fresh machine doesn't have. Bundles fix both, and once install_dotfiles links dotbox-private's SSH key into place, <code>git pull</code> just works.</p>
+
+<p>The payload reaches the ISO build through <code>builtins.getEnv "INSTALLER_PAYLOAD"</code>, so only the ISO build is <code>--impure</code>; phx itself builds purely. The existing generic <code>iso</code> output stays as it is.</p>
+
+<!-- ============================================================ -->
+<h2 id="changes">5. Repo changes (implemented)</h2>
+<p>These are in the working tree, not committed. The code is the reference; this table is the map.</p>
+<table class="files">
+  <thead><tr><th>File</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>nix/flake.nix</code>, <code>flake.lock</code></td><td>Adds the <code>disko</code> input (follows nixpkgs; locked to <code>e1bafa5</code>, and no other input moved), <code>mkInstaller</code>, and the <code>install-phx</code> output.</td></tr>
+    <tr><td><code>nix/hardware/phx.nix</code></td><td>New and hand-written: a wide 7840U initrd module list, <code>kvm-amd</code>, and the disko layout (1 GiB ESP, ext4 on the rest of <code>/dev/nvme0n1</code>). The installed system mounts <code>/dev/disk/by-partlabel/disk-main-{root,ESP}</code>.</td></tr>
+    <tr><td><code>nix/machines/phx.nix</code></td><td>Everything in §1–§3: hhd with ppd and TLP off, GPD PPT off (its limits kept as comments), in-tree IMU driver, ai-desktop and dictation (Parakeet on the CPU, Whisper on Vulkan), Ollama on the iGPU and local-only, Open WebUI local with no autostart, zram, <code>configurationLimit = 10</code>, fractional scaling, stateVersion 27.05. Windows and buttress are gone.</td></tr>
+    <tr><td><code>nix/installer.nix</code></td><td>New. The live GNOME ISO (<code>installation-cd-graphical-gnome</code>) with phx's toplevel and disko's <code>destroyFormatMount</code> script in <code>isoImage.storeContents</code>, squashfs at zstd -6, and the payload at <code>/iso/rise/payload.tar.age</code>. Its <code>install-phx</code> command runs the DMI, single-NVMe and payload checks; asks you to type <code>phx</code>; decrypts; partitions; runs <code>nixos-install --system</code>; clones the bundles; and sets carl's password and runs <code>install_dotfiles</code> inside <code>nixos-enter</code> (as <code>runuser</code>, since setuid wrappers don't exist there).</td></tr>
+    <tr><td><code>bin/installer_stick</code></td><td>New. <code>bin/installer_stick phx</code> refuses dirty repos, bundles both with <code>--all</code>, writes <code>repos.txt</code>, encrypts with <code>age --passphrase</code>, removes the plaintext, builds the ISO with <code>INSTALLER_PAYLOAD</code> (<code>--impure</code>), then prints the ISO size, the USB disks, and the dd command. <code>--reuse-payload</code> rebuilds the ISO around the last payload.</td></tr>
+    <tr><td><code>bin/install_nix</code></td><td>Never replaces a checked-in hardware file that lacks nixos-generate-config's "Do not modify this file!" header. Tested: nirvm and phx are detected as hand-written, frix and xps as generated.</td></tr>
+    <tr><td><code>nix/README.md</code>, <code>AGENTS.md</code></td><td>The phx row, the hand-written hardware files, and <code>installer.nix</code> / <code>installer_stick</code>.</td></tr>
+  </tbody>
+</table>
+
+<h3>Verified on frix</h3>
+<ul>
+  <li><code>phx</code> evaluates <b>purely</b> with no warnings, and its full system builds: 99 derivations built locally, the rest from caches. The closure is <b>30.3 GiB</b>. Checked values: power-profiles-daemon, TLP and GPD PPT off; hhd on; <code>acpi_call</code> is the only extra module (bmi260 is gone); zram on; filesystems by partlabel.</li>
+  <li><code>install-phx</code> evaluates, and its ISO builds without a payload in about a minute (frix's cores make short work of zstd -6): <code>install-phx-27.05.20261201.c555305.iso</code>, 11.9 GB. The rendered <code>install-phx</code> script was read through, and its install tools are pinned to the live system's <code>nixos-install</code> and <code>nixos-enter</code>.</li>
+  <li><code>bin/installer_stick</code> refuses a dirty tree, a missing host, and a missing payload for <code>--reuse-payload</code>.</li>
+  <li>The payload round trip outside age (bundle, tar, clone with <code>--branch</code>, re-point origin) gives both repos on <code>main</code> tracking <code>origin/main</code> at the real remotes. The bundles total 7.6 MB.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="build">6. Build, rehearse, write (on frix)</h2>
+<ol class="phase">
+  <li><b>Review and commit</b> the changes in <a href="#changes">§5</a> (<code>git add</code> the new files first). The bundles carry commits only, so the build script refuses a dirty tree. phx's system is already built and in frix's store.</li>
+  <li><b>Stick.</b> <code>bin/installer_stick phx</code>:
+    <ul>
+      <li>checks that dotbox and dotbox-private are clean, and warns if they're ahead of upstream: the bundles carry those commits, but other machines won't see them;</li>
+      <li>runs <code>git bundle create … --all</code> for each, and writes <code>repos.txt</code>, into <code>tmp/rise-of-phx/payload/</code> (<code>tmp/</code> is gitignored);</li>
+      <li>runs <code>tar … | age --passphrase &gt; payload.tar.age</code> (prompts twice), then deletes the plaintext directory;</li>
+      <li>runs <code>INSTALLER_PAYLOAD=… nix build --impure ./nix#nixosConfigurations.install-phx.config.system.build.isoImage</code>;</li>
+      <li>prints the ISO size, the USB disks it can see, and the dd command. It doesn't write the stick itself.</li>
+    </ul></li>
+  <li><b>Rehearse in a VM</b> (recommended: it catches nearly everything but real-hardware quirks). <code>-smbios</code> makes the VM pass the DMI guard. <code>-nic none</code> keeps it off the tailnet and LAN.
+<pre><code>qemu-img create -f qcow2 tmp/rise-of-phx/rehearse.qcow2 128G
+qemu-system-x86_64 -enable-kvm -m 8G -smp 4 -vga virtio -nic none \
+  -smbios type=1,product=G1619-04 \
+  -bios "$(nix build --no-link --print-out-paths nixpkgs#OVMF.fd)/FV/OVMF.fd" \
+  -cdrom tmp/rise-of-phx/iso/iso/*.iso \
+  -drive file=tmp/rise-of-phx/rehearse.qcow2,if=none,id=d0 -device nvme,drive=d0,serial=rehearse
+# in the live VM: install-phx</code></pre>
+    Then boot the VM from its disk, log in at GDM, and check <code>ls -la ~/projects ~</code> for the clones and dotfile symlinks.</li>
+  <li><b>Write the stick:</b> <code>sudo dd if=… of=/dev/disk/by-id/usb-… bs=4M oflag=direct conv=fsync status=progress</code>. Ventoy is unverified with the <code>/iso</code> payload path, so I'd use dd.</li>
+</ol>
+
+<!-- ============================================================ -->
+<h2 id="install">7. Install day (on phx)</h2>
+<ol class="phase">
+  <li>Plug in power, check that Secure Boot is off, and boot the stick from the firmware boot menu.</li>
+  <li>The live GNOME session logs in by itself. Open a terminal and run <code>install-phx</code>.</li>
+  <li>It checks DMI and the disk, shows the SSD's model and size, and you type <code>phx</code>.</li>
+  <li><b>Secret 1:</b> the payload passphrase. A wrong one exits before the disk is touched.</li>
+  <li>Disko partitions and formats. <code>nixos-install</code> copies the prebuilt system from the stick and installs systemd-boot; this is the long step, bounded by the stick's read speed.</li>
+  <li>Both repos are cloned from the bundles and pointed at their real remotes.</li>
+  <li><b>Secret 2:</b> carl's login password. Then <code>install_dotfiles --yes</code> runs inside the new system.</li>
+  <li>Remove the stick, reboot, and log in at GDM.</li>
+</ol>
+
+<!-- ============================================================ -->
+<h2 id="firstboot">8. First boot</h2>
+<h3>Rejoin (fresh identity)</h3>
+<ul class="checklist">
+  <li>In the Tailscale admin console, remove the old <code>phx</code> node first, so the new one gets the name rather than <code>phx-1</code>. Then <code>sudo tailscale up</code>.</li>
+  <li>On frix, xps and the rest: <code>ssh-keygen -R phx</code> (and the old tailnet IP), then <code>ssh phx</code> to accept the new host key.</li>
+  <li>Syncthing (<code>localhost:8384</code>): add phx's new device ID on a peer, then accept the folder shares on phx. Remove the old phx device from peers.</li>
+  <li>Join Wi-Fi networks again as you meet them.</li>
+  <li><code>git fetch</code> in both <code>~/projects</code> repos: dotbox over GitHub, dotbox-private over SSH to mrks.io.</li>
+</ul>
+<h3>Verify</h3>
+<ul class="checklist">
+  <li>Re-run <code>bin/install_dotfiles</code> once inside GNOME. Its gsettings hook can't reach a session from the installer, and the re-run is idempotent.</li>
+  <li><code>sudo nixos-generate-config --no-filesystems --show-hardware-config | diff - nix/hardware/phx.nix</code>: fold any missing initrd modules into the hand-written file and commit. Never let it replace the file.</li>
+  <li><code>bin/install_nix</code> (a dry run) shows no hardware sync, and <code>nh os switch</code> gives an empty diff.</li>
+  <li>hhd: <code>systemctl status handheld-daemon</code> is clean; the gamepad shows up in Steam; back buttons map; the TDP slider changes power (<code>sudo ryzenadj -i</code> reads it back); GNOME's power mode menu works without power-profiles-daemon.</li>
+  <li>IMU: <code>monitor-sensor</code> sees the accelerometer, auto-rotate works, and <code>ls -l /sys/bus/iio/devices/*/device/driver</code> shows the in-tree <code>bmi270</code>.</li>
+  <li><code>ollama run</code> a small model, then <code>ollama ps</code> shows the GPU rather than 100% CPU.</li>
+  <li>Dictation: Super+Q (Parakeet) and Super+Shift+Q (Whisper on the 780M) both type text, at tolerable latency.</li>
+  <li>Wi-Fi, Bluetooth, sound, webcam, the SD reader, USB4, and suspend from the power menu.</li>
+  <li><code>lsusb</code> for the fingerprint reader: is libfprint support worth a follow-up?</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="risks">9. Risks and fallbacks</h2>
+<table>
+  <thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+  <tbody>
+    <tr><td>Wiping the wrong disk or machine</td><td>The DMI product must be <code>G1619-*</code>, there must be exactly one NVMe disk, its model and size are shown, and <code>phx</code> must be typed. The stick can't be <code>nvme0n1</code>.</td></tr>
+    <tr><td>The hand-written hardware file misses a module</td><td>The initrd list errs wide; the stock initrd adds the usual USB and HID drivers; and phx builds and boots in the VM rehearsal. If real hardware still won't mount root, the systemd-boot menu's edk2 shell and the emergency shell (<code>emergencyAccess</code> is on) are there, and the stick can install again after a fix.</td></tr>
+    <tr><td>hhd misbehaves</td><td>Set <code>services.handheld-daemon.enable = false</code>, <code>power-profiles-daemon.enable = true</code> and <code>hardware.gpd.ppt.enable = true</code>, and uncomment the PPT limits. That's back to today's setup, in one rebuild.</td></tr>
+    <tr><td>Forgotten payload passphrase</td><td>The installer decrypts before wiping; rebuild the payload on frix.</td></tr>
+    <tr><td>The tailnet name lands as <code>phx-1</code></td><td>Remove the old node in the admin console and rename the new one.</td></tr>
+    <tr><td>Install fails halfway</td><td>The disk is blank anyway, so fix and rerun <code>install-phx</code> from the top.</td></tr>
+    <tr><td>The stick's system ages</td><td>It's a snapshot. Update afterwards as usual, with <code>bin/install_nix --boot --upgrade --nax</code> to keep big builds off the handheld.</td></tr>
+    <tr><td>The install itself is untested</td><td>Everything up to the ISO is built and checked, but no install has run yet; that's what the VM rehearsal is for. The first real run of <code>install-phx</code> should be in the VM, not on phx.</td></tr>
+  </tbody>
+</table>
+
+<footer>
+  docs/rise-of-phx/index.html · implemented 2026-12-11 and uncommitted (see §5). Checked on frix: phx evaluates purely with no warnings and its 30.3 GiB system builds; the <code>install-phx</code> ISO builds (11.9 GB); <code>bmi270_i2c</code>, <code>bmi160_i2c</code> and <code>amdxdna</code> on kernel 7.3.8; hhd 4.1.12 lists <code>G1619-04</code> and <code>-05</code> and flags a power-profiles-daemon conflict; disko's <code>destroyFormatMount</code> takes <code>--yes-wipe-all-disks</code>; nixpkgs' ISO (<code>-iso-level 3</code>, <code>/iso</code> mount, <code>storeContents</code>, <code>contents</code>) and <code>nixos-install --system / --no-root-passwd / --no-channel-copy</code>. Not yet run: an install, in the VM or on phx, and anything that needs the hardware (hhd, the IMU, the initrd module list, dictation latency).
+</footer>
+
+</main>
+</body>
+</html>
