@@ -17,6 +17,9 @@
       ../includes/dev.nix
       ../includes/printing.nix
       ../includes/dictation.nix
+
+      # Logs every second to disk to catch the sudden shutdowns on battery
+      ../includes/power-forensics.nix
     ];
 
   # Handheld Daemon: gamepad and back buttons, gyro, power button, and TDP
