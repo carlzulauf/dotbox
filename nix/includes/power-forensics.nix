@@ -48,6 +48,8 @@ in
     wantedBy = [ "multi-user.target" ];
     after = [ "local-fs.target" "systemd-journal-flush.service" "systemd-pstore.service" ];
     path = [ pkgs.systemd pkgs.rasdaemon ];
+    # A restart on switch would mark this boot clean, then re-run the postmortem
+    restartIfChanged = false;
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
