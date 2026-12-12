@@ -15,6 +15,7 @@ This repository manages infrastructure for multiple NixOS systems (desktops, lap
     *   `carl.nix`: User account setup and service credentials (Syncthing, etc.).
     *   `dev.nix`, `gui.nix`, `gnome.nix`, `ai.nix`, `gaming.nix`, `steam.nix`, `tv.nix`: Feature sets for different usage profiles.
     *   `remote-desktop-gnome.nix` (imported by `gnome.nix`) and `remote-desktop-plasma.nix` (imported by khoa): RDP over the tailnet on the standard port, 3389, sharing the logged-in live session only.
+    *   `power-forensics.nix` (imported by phx): A flight recorder for sudden shutdowns. `powerlog` samples battery, power and thermals every second to `/var/log/powerlog`, fsyncing each line, and writes a postmortem of the previous boot at each boot (`journalctl -t powerlog-postmortem`). Also sets journald to sync every second and enables rasdaemon, plus panic-on-lockup so freezes leave a pstore record.
     *   `niri-dms.nix`: Standalone niri desktop riced with DankMaterialShell (bar, launcher, notifications, lock, theming) and its greetd greeter. Used by nirvm.
 
 ### The Installer (`bin/install_nix`)
