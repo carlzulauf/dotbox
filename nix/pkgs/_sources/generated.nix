@@ -19,10 +19,10 @@
   };
   t3code-desktop = {
     pname = "t3code-desktop";
-    version = "0.1.14";
+    version = "0.1.15";
     src = fetchurl {
-      url = "https://github.com/pingdotgg/t3code/releases/download/v0.1.14/T3-Code-x86_64.AppImage";
-      sha256 = "sha256-oTZI7w2SmMxrXVP0doEFdQ3AifSjinjqJ7+o5IreekU=";
+      url = "https://github.com/pingdotgg/t3code/releases/download/v0.1.15/T3-Code-x86_64.AppImage";
+      sha256 = "sha256-rgdPSRFqAxLxQnS77RQONukf0ftNP/aHlZcP6cJzM6k=";
     };
   };
   vscode-toggle-quotes = {
