@@ -355,17 +355,31 @@ def report(args):
 
 def tail(args):
     path = args[0] if args else current_log()
-    cols = ["wall", "ac", "bat_pct", "bat_mv", "bat_w", "ppt_w", "tctl_c",
-            "edge_c", "fan_rpm", "cpu_busy", "freq_avg_mhz", "top"]
+    # (header, field, width, scale): scale converts milli-units to whole units
+    cols = [("time", "wall", 8, None), ("ac", "ac", 2, None),
+            ("bat%", "bat_pct", 4, None), ("volts", "bat_mv", 6, 1000),
+            ("amps", "bat_ma", 6, 1000), ("bat_w", "bat_w", 6, None),
+            ("ppt_w", "ppt_w", 6, None), ("tctl", "tctl_c", 5, None),
+            ("edge", "edge_c", 5, None), ("fan", "fan_rpm", 5, None),
+            ("cpu%", "cpu_busy", 5, None), ("mhz", "freq_avg_mhz", 5, None)]
+
+    def cell(value, width, scale):
+        if scale and value:
+            try:
+                value = f"{float(value) / scale:.2f}"
+            except ValueError:
+                pass
+        return value.rjust(width)
 
     def show(line):
         row = next(csv.reader([line]))
         if row and row[0] != "wall" and len(row) == len(FIELDS):
             d = dict(zip(FIELDS, row))
             d["wall"] = d["wall"][11:19]
-            print("\t".join(d[c] for c in cols), flush=True)
+            cells = [cell(d[f], w, sc) for _, f, w, sc in cols]
+            print("  ".join(cells + [d["top"]]), flush=True)
 
-    print("\t".join(cols))
+    print("  ".join([h.rjust(w) for h, _, w, _ in cols] + ["top"]))
     with open(path) as f:
         for line in f.readlines()[-20:]:
             show(line)
