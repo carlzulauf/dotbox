@@ -63,6 +63,9 @@
   # bleeding edge kernel
   boot.kernelPackages = pkgs.linuxPackages_latest;
 
+  # Let the 780M borrow up to 48GiB of system RAM (GTT)
+  boot.kernelParams = [ "ttm.pages_limit=12582912" ]; # 48GiB in 4KiB pages
+
   # Default is for 512MB /boot, but this one is 1GB (hardware/phx.nix)
   boot.loader.systemd-boot.configurationLimit = 10;
 
