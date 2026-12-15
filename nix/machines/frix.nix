@@ -129,6 +129,7 @@ in
     package = ollamaSwitcher;
     # The giant 8060S is technically an iGPU, and, yes, Ollama should use it
     environmentVariables.OLLAMA_IGPU_ENABLE = "1";
+    environmentVariables.OLLAMA_CONTEXT_LENGTH = "1048576";
   };
 
   # Sometimes we don't want ollama to start by default since where using DS4
