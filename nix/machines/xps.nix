@@ -110,7 +110,6 @@
   };
 
   environment.systemPackages = with pkgs; [
-    virt-manager
     signal-cli
     # burpsuite # pentesting
   ];

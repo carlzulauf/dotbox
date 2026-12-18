@@ -98,6 +98,9 @@
       vhostUserPackages = with pkgs; [ virtiofsd ];
     };
   };
+  # virt-manager, plus virt-install and virt-clone from the same package.
+  # libvirtd alone only brings virsh.
+  programs.virt-manager.enable = true;
 
   # desktop applications list: ll /run/current-system/sw/share/applications/
   xdg.mime.defaultApplications = {

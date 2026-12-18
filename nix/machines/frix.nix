@@ -71,7 +71,6 @@ in
   environment.systemPackages = with pkgs; [
     discord wavemon prismlauncher
     nvtopPackages.amd
-    virt-manager
     signal-cli
   ];
 
