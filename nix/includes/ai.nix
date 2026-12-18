@@ -23,7 +23,15 @@
     # nixos-unstable's python3Packages.primp fails to build: it needs pkg-config
     #  and zstd since the switch to system libs. Fixed on master by b9eb668f72;
     #  back to pkgs.open-webui once that reaches nixos-unstable
-    package = lib.mkDefault nixpkgs-master.open-webui;
+    # fpdf2's test_share_images_cache is timing-based (cached run must take
+    #  under half the first) and flakes on a busy build host; skip it
+    package = lib.mkDefault (nixpkgs-master.open-webui.override {
+      python3Packages = nixpkgs-master.python3Packages.overrideScope (pyfinal: pyprev: {
+        fpdf2 = pyprev.fpdf2.overridePythonAttrs (old: {
+          disabledTests = (old.disabledTests or [ ]) ++ [ "test_share_images_cache" ];
+        });
+      });
+    });
     environment = {
       ANONYMIZED_TELEMETRY = "False";
       DO_NOT_TRACK = "True";
