@@ -44,6 +44,53 @@ in
     scanRandMacAddress = false;
   };
 
+  # br0 bridges the wired NIC so libvirt VMs (abridge's Ubuntu VMs) get their
+  # own DHCP leases from the router and are reachable from the whole LAN.
+  # frix's own address moves onto br0, which keeps enp191s0's MAC so the
+  # router hands frix the same lease. The port profile outranks the older
+  # stateful enp191s0 profile in /etc/NetworkManager/system-connections, which
+  # stays as a fallback. STP is off so the bridge forwards immediately.
+  # Docker here is rootless and br_netfilter isn't loaded, so bridged VM
+  # traffic doesn't pass through the host firewall.
+  # Attach a VM: virt-install ... --network bridge=br0,model=virtio
+  networking.networkmanager.ensureProfiles.profiles = {
+    br0 = {
+      connection = {
+        id = "br0";
+        type = "bridge";
+        interface-name = "br0";
+        autoconnect = true;
+      };
+      bridge = {
+        stp = false;
+        mac-address = "9C:BF:0D:00:FA:7B";
+      };
+      ipv4 = {
+        method = "auto";
+        dhcp-client-id = "mac";
+      };
+      ipv6.method = "auto";
+    };
+    br0-port-enp191s0 = {
+      connection = {
+        id = "br0-port-enp191s0";
+        type = "ethernet";
+        interface-name = "enp191s0";
+        controller = "br0";
+        port-type = "bridge";
+        autoconnect = true;
+        autoconnect-priority = 100;
+      };
+    };
+  };
+
+  # VMs are started on demand: shut them down cleanly with frix and leave
+  # them off at boot, instead of libvirt's default suspend-and-resume.
+  virtualisation.libvirtd = {
+    onBoot = "ignore";
+    onShutdown = "shutdown";
+  };
+
   # extra bleeding edge kernel
   boot.kernelPackages = nixpkgs-master.linuxPackages_latest;
 
