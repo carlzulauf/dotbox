@@ -5,8 +5,60 @@ let
   rocmTarget = "gfx1151";
 
   rocmPkgs = nixpkgs-master.rocmPackages.${rocmTarget};
-  ollamaRocm = nixpkgs-master.ollama-rocm.override { rocmPackages = rocmPkgs; };
-  ollamaVulkan = nixpkgs-master.ollama-vulkan;
+
+  # ollama 0.40.25 from https://github.com/NixOS/nixpkgs/pull/604822, needed
+  # to pull muse-glimmer-1.5. The PR only bumps versions and hashes, so apply
+  # them to master's package. Drop this once master reaches 0.40.25.
+  #
+  # The PR alone doesn't build ollama-vulkan: llama.cpp b13494's Vulkan backend
+  # now builds shaderc from source, downloading it with FetchContent, which
+  # fails in the sandbox. Fetch those sources (ggml-vulkan/cmake/shaderc/
+  # sources.json, same hashes) ahead of time and point sources.json at them.
+  shadercSources = lib.mapAttrs (_: source: source // {
+    url = "file://${nixpkgs-master.fetchurl source}";
+  }) {
+    shaderc = {
+      url = "https://codeload.github.com/google/shaderc/tar.gz/b64fd42c4a2a9d501c47aca5d3571f7673a5e9cc";
+      sha256 = "b0f73c2f50df5f24e78fae6d04f1e95131c65ea3ea13fd8998a317a5d632a51f";
+    };
+    glslang = {
+      url = "https://codeload.github.com/KhronosGroup/glslang/tar.gz/e1b562a8bed273a02f30b59b66a5d499793cede5";
+      sha256 = "907174a24713c6202c146f164bf81783f1fbc79c8cb821a30f18f159eb980312";
+    };
+    spirv-tools = {
+      url = "https://codeload.github.com/KhronosGroup/SPIRV-Tools/tar.gz/ef96ed763b43b59b33b31b362f09a02b729fa1c9";
+      sha256 = "82c62146083fd558735a3171cf97cfc47903ca7d368482e87f94bd44883c0f00";
+    };
+    spirv-headers = {
+      url = "https://codeload.github.com/KhronosGroup/SPIRV-Headers/tar.gz/04fd3caa1e8267e4d95c806cad901181728e1006";
+      sha256 = "392f4801409aad9c4f1b77745f179952fd6264e4c8bd0fc1bc45dfa6807bf6d0";
+    };
+  };
+  shadercSourcesJson = nixpkgs-master.writeText "sources.json" (builtins.toJSON shadercSources);
+
+  ollamaPr604822 = ollama: ollama.overrideAttrs (finalAttrs: prev:
+    if lib.versionAtLeast prev.version "0.40.25" then { } else {
+      version = "0.40.25";
+      postPatch = prev.postPatch + ''
+        cp ${shadercSourcesJson} $TMPDIR/llama-cpp-src/ggml/src/ggml-vulkan/cmake/shaderc/sources.json
+      '';
+      # shaderc's own build runs Python scripts
+      nativeBuildInputs = prev.nativeBuildInputs ++ [ nixpkgs-master.python3 ];
+      src = prev.src.override {
+        tag = "v${finalAttrs.version}";
+        hash = "sha256-oLco1kukcbqOFHXA2uEacrK2PgUupjJYtIL3f1gjLSw=";
+      };
+      vendorHash = "sha256-UHzfIaiEKZJ2woVBxlrk6fr9jtYO5oziC3ZObU2k1aQ=";
+      passthru = prev.passthru // rec {
+        llamaCppVersion = "b13494";
+        llamaCppSrc = prev.passthru.llamaCppSrc.override {
+          tag = llamaCppVersion;
+          hash = "sha256-Lt0bIYPCXhpVRQcklbKRCo7PI39TA6Xj9puKFk4hkhw=";
+        };
+      };
+    });
+  ollamaRocm = ollamaPr604822 (nixpkgs-master.ollama-rocm.override { rocmPackages = rocmPkgs; });
+  ollamaVulkan = ollamaPr604822 nixpkgs-master.ollama-vulkan;
 
   # vulkan generally outperformed ROCm during previous benchmarks, but due for retest
   ollamaBackend = "vulkan";
