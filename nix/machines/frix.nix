@@ -60,8 +60,10 @@ let
   ollamaRocm = ollamaPr604822 (nixpkgs-master.ollama-rocm.override { rocmPackages = rocmPkgs; });
   ollamaVulkan = ollamaPr604822 nixpkgs-master.ollama-vulkan;
 
-  # vulkan generally outperformed ROCm during previous benchmarks, but due for retest
-  ollamaBackend = "vulkan";
+  # ROCm prefilled 12-14% faster than vulkan on muse-glimmer-1.5:30b with
+  # ollama 0.40.25 (8k/32k prompts); decode was even. Earlier benchmarks on
+  # older models favored vulkan.
+  ollamaBackend = "rocm";
 
   ollamaSwitcher = pkgs.writeShellScriptBin "ollama" ''
     case "''${OLLAMA_BACKEND:-${ollamaBackend}}" in
