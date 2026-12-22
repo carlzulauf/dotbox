@@ -13,7 +13,7 @@
   services.ollama = {
     enable = lib.mkDefault true;
     host = lib.mkDefault "0.0.0.0";
-    package = lib.mkDefault nixpkgs-master.ollama-vulkan;
+    package = lib.mkDefault (nixpkgs-master.callPackage ../pkgs/ollama-vulkan { });
   };
 
   services.open-webui = {
