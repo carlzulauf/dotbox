@@ -23,4 +23,6 @@
     3222
     3333
   ];
+
+  services.netbird.enable = true;
 }
