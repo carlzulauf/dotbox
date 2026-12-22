@@ -11,5 +11,9 @@
     localNetworkGameTransfers.openFirewall = true;
     gamescopeSession.enable = true;
     protontricks.enable = true;
+
+    # Steam Input uses X11 XTEST by default, triggering the annoying permission
+    # dialog. extest uses uinput, which Gnome treats as a regular input device.
+    extest.enable = true;
   };
 }
