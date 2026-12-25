@@ -108,7 +108,8 @@
   environment.systemPackages = with pkgs; [ wavemon ];
 
   # Make the lid just lock, not suspend. I'll have to enter suspend manually.
-  services.logind.settings.Login.HandleLidSwitch = "lock";
+  # services.logind.settings.Login.HandleLidSwitch = "lock";
+
   services.fwupd.enable = true;
 
   # The release this machine was (re)installed with, from a blank disk
