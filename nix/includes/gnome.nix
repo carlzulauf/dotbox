@@ -64,6 +64,34 @@
     }
   ];
 
+  # Python fixes after a nixpkgs update; remove each once nixpkgs fixes it.
+  # - solaar needs hid-parser, whose pyproject pins flit_core <4. nixpkgs ships
+  #   flit-core 4.x, so drop the upper bound
+  # - gnome-secrets needs pykeepass, whose OTP test uses a secret shorter than
+  #   the 80 bits pyotp 2.12.5 requires. Test-only, so skip that test
+  nixpkgs.overlays = [
+    (final: prev: {
+      pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
+        (pyfinal: pyprev: {
+          hid-parser = pyprev.hid-parser.overridePythonAttrs (old: {
+            postPatch = (old.postPatch or "") + ''
+              substituteInPlace pyproject.toml \
+                --replace-fail "flit_core >=3.2,<4" "flit_core >=3.2"
+            '';
+          });
+          pykeepass = pyprev.pykeepass.overridePythonAttrs (old: {
+            postPatch = (old.postPatch or "") + ''
+              substituteInPlace tests/tests.py \
+                --replace-fail "    def test_find_entries_by_otp(self):" \
+                  "    @unittest.skip('short OTP secret rejected by pyotp')
+                  def test_find_entries_by_otp(self):"
+            '';
+          });
+        })
+      ];
+    })
+  ];
+
   # if I'm using gnome, I want to support my peripherials I guess
   hardware.logitech.wireless.enable = true;
 

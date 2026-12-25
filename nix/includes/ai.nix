@@ -25,13 +25,13 @@
     #  back to pkgs.open-webui once that reaches nixos-unstable
     # fpdf2's test_share_images_cache is timing-based (cached run must take
     #  under half the first) and flakes on a busy build host; skip it
-    package = lib.mkDefault (nixpkgs-master.open-webui.override {
-      python3Packages = nixpkgs-master.python3Packages.overrideScope (pyfinal: pyprev: {
-        fpdf2 = pyprev.fpdf2.overridePythonAttrs (old: {
-          disabledTests = (old.disabledTests or [ ]) ++ [ "test_share_images_cache" ];
-        });
-      });
-    });
+    # package = lib.mkDefault (nixpkgs-master.open-webui.override {
+    #   python3Packages = nixpkgs-master.python3Packages.overrideScope (pyfinal: pyprev: {
+    #     fpdf2 = pyprev.fpdf2.overridePythonAttrs (old: {
+    #       disabledTests = (old.disabledTests or [ ]) ++ [ "test_share_images_cache" ];
+    #     });
+    #   });
+    # });
     environment = {
       ANONYMIZED_TELEMETRY = "False";
       DO_NOT_TRACK = "True";
