@@ -36,14 +36,10 @@ let
     # nixpkgs' cargo-setup-hook now has onig_sys and libsqlite3-sys use system
     #  libraries, which voxtype's flake doesn't declare
     buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.oniguruma pkgs.sqlite ];
-    # Gives end_streaming(), batch fallback transcription included, a 100ms
-    #  wall-clock deadline, which a busy build host can miss. The OAuth test
-    #  re-binds a port it just closed, which a concurrently forking test can
-    #  still hold (upstream's own notes put it at PortsBusy ~1 in 5 runs)
-    checkFlags = (old.checkFlags or [ ]) ++ [
-      "--skip=daemon::tests::streaming_stop_watchdog_recovers_when_backend_never_ends"
-      "--skip=meeting::actions::oauth::tests::connecting_registers_a_public_client_and_saves_tokens"
-    ];
+    # The check phase recompiles voxtype and much of its dependency tree with
+    #  the test-only dependencies' features (fat LTO, one codegen unit), about
+    #  doubling the build time, and a few of its tests are timing-sensitive
+    doCheck = false;
   });
 
   # Upstream ships Whisper-on-Vulkan and the ONNX engines as separate builds;
