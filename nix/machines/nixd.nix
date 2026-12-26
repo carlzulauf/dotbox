@@ -37,9 +37,7 @@
     ];
   };
 
-  # nix.settings.substituters = [ "http://nax/" ];
-
-  boot.kernelPackages = pkgs.linuxPackages_latest;
+  dotbox.kernel = "latest";
   boot.kernelParams = [
     # https://wiki.archlinux.org/title/AMDGPU#Overclocking
     # unlocks full clock/voltage control
@@ -77,12 +75,6 @@
   services.ollama.environmentVariables = {
     OLLAMA_CONTEXT_LENGTH = "32768";
     OLLAMA_KV_CACHE_TYPE = "q8_0";
-  };
-
-  services.open-webui = {
-    environment = {
-      WEBUI_AUTH = "False";
-    };
   };
 
   # LACT to control amdgpu: installs the GUI and runs the lactd daemon

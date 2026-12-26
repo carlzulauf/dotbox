@@ -1,4 +1,4 @@
-{ config, pkgs, lib, nixos-hardware, nixpkgs-master, xps-battery, ... }:
+{ config, pkgs, lib, nixos-hardware, xps-battery, ... }:
 {
   # Dell XPS 13 9350 (2024) w/288v Lunar Lake CPU
   networking.hostName = "xps";
@@ -19,20 +19,10 @@
   # The webcam (ov02c10 behind the Intel CVS) needs 7.4's "media: i2c: cvs:
   # Add sensor node in bound callback"; without it the IR sensor (HIMX1092, no
   # driver) keeps the IPU7 notifier from completing and the sensor never gets a
-  # /dev/v4l-subdev node, so libcamera can't use it.  Ride the 7.4 RCs until
-  # linuxPackages_latest catches up, then this falls back on its own.  RCs
-  # come from master, which gets them days before nixos-unstable.
-  #
-  # Skip 7.4-rc2: sof_sdw's probe oopses on a NULL name_prefix in
-  # asoc_sdw_rt_amp_spk_rtd_init() (the rt1318 amps), leaving no sound card
-  # and a suspend that hangs forever in dpm_prepare.  Fixed in rc3 by
-  # d00ba321499c ("ASoC: soc-core: reset rtd->num_components after
-  # allocation").  After booting a new RC, check
-  # `journalctl -k -b | grep rt_amp_spk_rtd_init` is empty.
-  boot.kernelPackages =
-    if lib.versionOlder pkgs.linuxPackages_latest.kernel.version "7.4"
-    then nixpkgs-master.linuxPackages_testing
-    else pkgs.linuxPackages_latest;
+  # /dev/v4l-subdev node, so libcamera can't use it.  The latest kernel has
+  # it.  (If sound ever goes missing on a new kernel, see whether
+  # `journalctl -k -b | grep rt_amp_spk_rtd_init` shows the oops 7.4-rc2 had.)
+  dotbox.kernel = "latest";
   # Allow rootless containers to bind ports 80+ (needed for dokku, nginx, etc.)
   boot.kernel.sysctl."net.ipv4.ip_unprivileged_port_start" = 80;
 
@@ -122,12 +112,6 @@
   # this machine is on public wifi a lot and doesn't need to externally serve models
   services.ollama = {
     host = "127.0.0.1";
-  };
-  services.open-webui = {
-    host = "127.0.0.1";
-    environment = {
-      WEBUI_AUTH = "False";
-    };
   };
 
   services.puma-dev = {

@@ -1,6 +1,6 @@
 # Creates a bootable ISO file in result/ that can be written to USB thumb drives
 
-# Build me via the flake, so custom inputs (nixpkgs-master, nixpkgs-2605, etc.)
+# Build me via the flake, so custom inputs (pkgs-unstable, llm-agents, etc.)
 # used by the shared includes are available:
 # $ nix build ./nix#nixosConfigurations.iso.config.system.build.isoImage
 

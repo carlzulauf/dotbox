@@ -95,6 +95,7 @@ class Script
     commands = [
       sync_hardware_config,
       sync_puma_dev_ca,
+      sync_binary_cache_key,
       update_packages,
       nixos_rebuild,
       collect_garbage
@@ -218,6 +219,24 @@ class Script
         *track(cert, tracked),
       ]
     end
+  end
+
+  # A machine serving the binary cache (nix/includes/binary-cache.nix)
+  # generates its signing key in /var/lib/harmonia-key at its first switch, and
+  # the secret half never leaves it. The public half is checked into the repo
+  # as nix/binary-cache/<host>.pub, which every other machine trusts. Like the
+  # puma-dev cert, only done for the machine being installed on, so run this
+  # again there after that first switch.
+  def sync_binary_cache_key
+    return [] if host != self.class.default_host
+
+    public = "/var/lib/harmonia-key/public"
+    return [] unless File.exist?(public)
+
+    tracked = File.join(config_dir, "binary-cache", "#{host}.pub")
+    return [] if File.exist?(tracked) && FileUtils.compare_file(public, tracked)
+
+    track(public, tracked)
   end
 
   # A CA is replaced when either half is missing, they don't match, or it is

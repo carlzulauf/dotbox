@@ -1,4 +1,4 @@
-{ config, pkgs, nixpkgs-master, ... }:
+{ config, pkgs, ... }:
 
 {
   environment.systemPackages = with pkgs; [
@@ -7,7 +7,7 @@
     libreoffice
     acli
 
-    omnissa-horizon-client # gtk2 fix in fixes.nix
+    omnissa-horizon-client
   ];
 
   networking.firewall.allowedTCPPorts = [

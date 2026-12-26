@@ -1,4 +1,4 @@
-{ config, pkgs, nixos-hardware, nixpkgs-master, ... }:
+{ config, pkgs, nixos-hardware, ... }:
 
 {
   # rebuild of znr
@@ -36,7 +36,10 @@
     '')
   ];
 
-  # nix.settings.substituters = [ "http://nax/" ];
+  # Serves its Nix store to the other machines over the tailnet, so what it
+  # builds for them (bin/install_nix --nax) is built once. See
+  # includes/binary-cache.nix.
+  dotbox.binaryCache.serve = true;
 
   # This machine is a --build-host for other nix machines. If we let nix-daemon
   # pick the number of concurrent build jobs, this machine will often encounter
@@ -138,6 +141,23 @@
   services.smartd = {
     enable = true;
     defaults.monitored = "-a -n standby,q";
+  };
+
+  # The one open-webui, for every machine: it's unfree, so never in
+  # cache.nixos.org, and compiles locally on every update. Listens on every
+  # interface with the firewall closed, so it's reachable over the tailnet (a
+  # trusted interface, see defaults.nix) and not from the LAN. Other hosts'
+  # ollama (frix, nixd, xtv listen on the tailnet too) can be added under
+  # Admin Settings > Connections, which open-webui keeps in its own database.
+  services.open-webui = {
+    enable = true;
+    host = "0.0.0.0";
+    port = 4141; # AI! AI!
+    environment = {
+      ANONYMIZED_TELEMETRY = "False";
+      DO_NOT_TRACK = "True";
+      SCARF_NO_ANALYTICS = "True";
+    };
   };
 
   services.jellyfin =

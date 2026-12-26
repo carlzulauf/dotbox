@@ -8,7 +8,8 @@
 * nix/ - NixOS flake. Every `nix/machines/<host>.nix` is a host, built with
   `nix/includes/` modules. See nix/README.md.
 * nix/fixes.nix - Every workaround for upstream breakage (a package that won't
-  build or work as shipped), as overlays for nixpkgs and nixpkgs-master. Each
+  build or work as shipped), as overlays for nixpkgs (the stable release) and
+  nixpkgs-unstable (fresher kernels and tools, as pkgs-unstable). Each
   says what broke and is deleted once upstream fixes it. Customizations stay in
   the include that wants them.
 * nix/pkgs - Local packages; upstream releases are pinned in `nvfetcher.toml`.

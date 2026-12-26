@@ -1,29 +1,6 @@
-{ config, pkgs, lib, llm-agents, overbee, ... }:
+{ config, pkgs, lib, pkgs-unstable, llm-agents, overbee, ... }:
 let
   llmAgents = llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
-
-  # environment.enableAllTerminfo = true is the one-liner version of this, but it
-  # force-builds every terminal in its list, so one broken terminal blocks the
-  # rebuild of every machine. The gcc 16 switch in nixpkgs broke two of them:
-  #
-  #   rxvt-unicode 9.31 - rxvtutil.h defines its own lerp() template, now
-  #     ambiguous against C++20's std::lerp, so rxvttoolkit.C won't compile.
-  #   contour           - Image.cpp uses std::experimental::simd, which gcc 16
-  #     no longer ships.
-  #
-  # Neither is fixed upstream and nothing here uses either terminal, so install
-  # the module's list (nixos/modules/config/terminfo.nix) minus those two. Go back
-  # to `environment.enableAllTerminfo = true` once they compile again.
-  #
-  # For now, this list has been trimmed to terminals I actually use or am likely
-  # to encounter.
-  terminfoPackages = map (p: p.terminfo) (with pkgs.pkgsBuildBuild; [
-    alacritty
-    foot
-    ghostty
-    kitty
-    tmux
-  ]);
 
   # Bounded stand-in for micro's wl-clipboard calls, which hang forever when
   # the compositor can't hand out focus (e.g. ssh'd into a locked session).
@@ -34,7 +11,21 @@ let
   };
 in
 {
+  # Which kernel a machine runs. "latest" is the newest mainline kernel from
+  # nixos-unstable (cached by Hydra, with its out-of-tree modules), for new
+  # hardware and gaming. "lts" is the stable release's default kernel, an LTS.
+  options.dotbox.kernel = lib.mkOption {
+    type = lib.types.enum [ "latest" "lts" ];
+    default = "lts";
+    description = "Kernel to run: newest mainline (from nixos-unstable) or the release's LTS.";
+  };
+
   config = {
+    boot.kernelPackages =
+      if config.dotbox.kernel == "latest"
+      then pkgs-unstable.linuxPackages_latest
+      else pkgs.linuxPackages;
+
     nixpkgs.config = {
       allowUnfree = true;
       allowInsecurePredicate = pkg: builtins.elem (pkgs.lib.getName pkg) [
@@ -105,16 +96,16 @@ in
 
       docker-compose
       distrobox
-      terraform # deprecated
 
       llmAgents.claude-code
       llmAgents.pi
       llmAgents.agent-browser
       # rbbot's chats in a terminal, from overbee
       overbee.packages.${pkgs.stdenv.hostPlatform.system}.rbbot
-    ]
+    ];
+
     # terminfo for ghostty/kitty/foot/etc so remote tmux sessions work
-    ++ terminfoPackages;
+    environment.enableAllTerminfo = true;
 
     programs.direnv = {
       enable = true;

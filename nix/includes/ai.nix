@@ -1,29 +1,26 @@
-{ config, lib, pkgs, nixpkgs-master, ... }:
+{ config, lib, pkgs, pkgs-unstable, ... }:
 
 {
   environment.systemPackages = with pkgs; [
     git-lfs
-    nixpkgs-master.llmfit
+    pkgs-unstable.llmfit
   ];
 
-  # Both listen on every interface but leave the firewall closed, so they're
+  # Listens on every interface but leaves the firewall closed, so it's
   # reachable over the tailnet (a trusted interface, see defaults.nix) and not
-  # from the LAN. ollama has no authentication, and open-webui has none on the
-  # hosts that turn WEBUI_AUTH off.
+  # from the LAN. ollama has no authentication. nax's open-webui (machines/
+  # nax.nix) is the one web UI, and can reach every host's ollama this way.
+  #
+  # The stable release's ollama-vulkan, from cache.nixos.org. Newer ollama
+  # builds from nixos-unstable with ../pkgs/ollama-vulkan, which works around
+  # its Vulkan build fetching shaderc's sources in the sandbox (nixos-unstable's
+  # own ollama-vulkan still fails that way as of 2026-12-26, and so isn't
+  # cached). To switch back to it, compiled locally:
+  #
+  #   package = lib.mkDefault (pkgs-unstable.callPackage ../pkgs/ollama-vulkan { });
   services.ollama = {
     enable = lib.mkDefault true;
     host = lib.mkDefault "0.0.0.0";
-    package = lib.mkDefault (nixpkgs-master.callPackage ../pkgs/ollama-vulkan { });
-  };
-
-  services.open-webui = {
-    enable = true;
-    host = lib.mkDefault "0.0.0.0";
-    port = 4141; # AI! AI!
-    environment = {
-      ANONYMIZED_TELEMETRY = "False";
-      DO_NOT_TRACK = "True";
-      SCARF_NO_ANALYTICS = "True";
-    };
+    package = lib.mkDefault pkgs.ollama-vulkan;
   };
 }

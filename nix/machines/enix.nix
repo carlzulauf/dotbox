@@ -1,4 +1,4 @@
-{ config, pkgs, nixos-hardware, nixpkgs-master, ... }:
+{ config, pkgs, nixos-hardware, ... }:
 
 {
   # HP Envy 2-in-1 w/5800U
@@ -14,8 +14,7 @@
   #   ];
   # };
 
-  # hardware is old enough we can probably use an LTS kernel, but not today
-  boot.kernelPackages = pkgs.linuxPackages_latest;
+  # hardware is old enough for the LTS kernel (dotbox.kernel's default)
 
   imports =
     [

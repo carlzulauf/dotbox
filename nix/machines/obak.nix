@@ -24,8 +24,6 @@
     mergerfs
   ];
 
-  # nix.settings.substituters = [ "http://nax/" ];
-
   # lsblk --output NAME,LABEL,SIZE,TYPE,FSTYPE,MOUNTPOINTS,UUID
 
   # 4TB SATA SSD, /dev/sda

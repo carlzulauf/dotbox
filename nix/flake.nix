@@ -1,12 +1,17 @@
 # system flake file
 {
   inputs = {
-    # primary channel
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # primary channel: the current stable release. Bump the release twice a
+    #  year (and read its release notes); between bumps it only gets fixes
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
-    # used to keep a few tools on the bleeding edge, and
-    #  as an escape hatch when an unstable pkg is broken
-    nixpkgs-master.url = "github:NixOS/nixpkgs/master";
+    # for what should be fresher than stable: kernels on the machines that
+    #  want the latest (dotbox.kernel), and a few tools, as pkgs-unstable.
+    #  Unlike master, Hydra builds it, so it comes from cache.nixos.org
+    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
+
+    # shared by the inputs below that use it, so there is one copy
+    flake-utils.url = "github:numtide/flake-utils";
 
     # used for better per-machine hardware support
     nixos-hardware.url = "github:NixOS/nixos-hardware/master";
@@ -16,17 +21,13 @@
     #  port 80/443 with SSL for locally running apps (ie: dev)
     puma-dev.url = "github:carlzulauf/puma-dev-flake";
     puma-dev.inputs.nixpkgs.follows = "nixpkgs";
-    puma-dev.inputs.flake-utils.follows = "ds4/flake-utils";
-
-    # Nix flake for DwarfStar, model runner for DeepSeek V4 Flash/Pro
-    ds4.url = "github:carlzulauf/ds4.nix";
-    ds4.inputs.nixpkgs.follows = "nixpkgs";
+    puma-dev.inputs.flake-utils.follows = "flake-utils";
 
     # Voxtype: local speech-to-text dictation (see includes/dictation.nix).
     #  nixpkgs packages it too, but without the ONNX engines (Cohere, Parakeet)
     voxtype.url = "github:peteonrails/voxtype";
     voxtype.inputs.nixpkgs.follows = "nixpkgs";
-    voxtype.inputs.flake-utils.follows = "ds4/flake-utils";
+    voxtype.inputs.flake-utils.follows = "flake-utils";
 
     # AI coding agents (claude-code, pi, claude-desktop, ...), updated daily.
     #  No nixpkgs follows, so builds come from cache.numtide.com (see configuration.nix)
@@ -37,12 +38,12 @@
     #  desktop app on AI desktops (includes/ai-desktop.nix)
     overbee.url = "github:carlzulauf/overbee";
     overbee.inputs.nixpkgs.follows = "nixpkgs";
-    overbee.inputs.flake-utils.follows = "ds4/flake-utils";
+    overbee.inputs.flake-utils.follows = "flake-utils";
 
     # Dell charge mode CLI, GTK app and udev rule (machines/xps.nix)
     xps-battery.url = "github:carlzulauf/xps-battery";
     xps-battery.inputs.nixpkgs.follows = "nixpkgs";
-    xps-battery.inputs.flake-utils.follows = "ds4/flake-utils";
+    xps-battery.inputs.flake-utils.follows = "flake-utils";
 
     # Declarative disk layouts (hardware/phx.nix). Their scripts also
     #  partition the disk from an installer stick (installer.nix)
@@ -55,7 +56,6 @@
     nixpkgs,
     nixos-hardware,
     puma-dev,
-    ds4,
     ...
   }@attrs:
   let
@@ -63,10 +63,10 @@
     fixes = import ./fixes.nix;
     fixesModule = { nixpkgs.overlays = [ fixes.nixpkgs ]; };
     specialArgs = attrs // {
-      nixpkgs-master = import attrs.nixpkgs-master {
+      pkgs-unstable = import attrs.nixpkgs-unstable {
         system = "x86_64-linux";
         config.allowUnfree = true;
-        overlays = [ fixes.nixpkgs-master ];
+        overlays = [ fixes.nixpkgs-unstable ];
       };
     };
     # Every machines/<host>.nix is a host. See nix/README.md for what each is.
@@ -100,10 +100,10 @@
         ./configuration.nix
         ./includes/defaults.nix
         ./includes/carl.nix
+        ./includes/binary-cache.nix
         ./machines/${host}.nix
         puma-dev.nixosModules.puma-dev
         (pumaDevCa host)
-        ds4.nixosModules.ds4
       ];
     };
     mkIso = nixpkgs.lib.nixosSystem {

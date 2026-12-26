@@ -1,13 +1,12 @@
-{ config, pkgs, lib, nixos-hardware, nixpkgs-master, ... }:
+{ config, pkgs, lib, nixos-hardware, pkgs-unstable, ... }:
 let
-  # Radeon 8060S (Strix Halo). Everything ROCm here stays scoped to this one
-  # target: building ROCm for every architecture at once OOMs this box.
-  rocmTarget = "gfx1151";
-
-  rocmPkgs = nixpkgs-master.rocmPackages.${rocmTarget};
-
-  ollamaRocm = nixpkgs-master.ollama-rocm.override { rocmPackages = rocmPkgs; };
-  ollamaVulkan = nixpkgs-master.callPackage ../pkgs/ollama-vulkan { };
+  # Both cached: nixos-unstable's ollama-rocm (newer), and the stable
+  # release's ollama-vulkan (see includes/ai.nix for the unstable one, which
+  # builds locally through ../pkgs/ollama-vulkan). ollama-rocm is built for
+  # nixpkgs' default ROCm GPU targets, which include the 8060S's gfx1151; one
+  # scoped to gfx1151 alone isn't cached, so all of ROCm would compile here.
+  ollamaRocm = pkgs-unstable.ollama-rocm;
+  ollamaVulkan = pkgs.ollama-vulkan;
 
   # ROCm prefilled 12-14% faster than vulkan on muse-glimmer-1.5:30b with
   # ollama 0.40.25 (8k/32k prompts); decode was even. Earlier benchmarks on
@@ -32,10 +31,6 @@ let
         ;;
     esac
   '';
-
-  ds4User = "carl";
-  ds4Home = "/home/${ds4User}/.local/ds4";
-  ds4Model = "${ds4Home}/gguf/DeepSeek-V4-Flash-IQ2XXS-w2Q2K-AProjQ8-SExpQ8-OutQ8-chat-v2-imatrix-0731.gguf";
 in
 {
   # Framework Desktop (Ryzen 9 395+ w/128GB RAM)
@@ -94,8 +89,8 @@ in
     onShutdown = "shutdown";
   };
 
-  # extra bleeding edge kernel
-  boot.kernelPackages = nixpkgs-master.linuxPackages_latest;
+  # bleeding edge kernel
+  dotbox.kernel = "latest";
 
   # Default is for 512MB /boot, but this one is 1GB
   boot.loader.systemd-boot.configurationLimit = 10;
@@ -181,14 +176,21 @@ in
     environmentVariables.OLLAMA_CONTEXT_LENGTH = "1048576";
   };
 
-  # Sometimes we don't want ollama to start by default since where using DS4
-  # or something else heavily, but for now this is commented out so it starts.
+  # The 8060S has no VRAM of its own beyond the UMA carve-out: ollama's models
+  # and context live in GTT, which the kernel otherwise caps at half of RAM
+  # (64 GiB). Widen it to 124 GiB of the 128, enough for a big model at a 1M
+  # context. IOMMU off for ROCm stability on Strix Halo. (These came with the
+  # ds4 module, until ds4 was dropped on 2026-12-26.)
+  boot.kernelParams = [
+    "amd_iommu=off"
+    "amdgpu.gttsize=126976" # 124 GiB, in MiB
+    "ttm.pages_limit=32505856" # 124 GiB in 4 KiB pages
+    "ttm.page_pool_size=32505856"
+  ];
+
+  # To keep ollama from starting at boot when something else needs the memory:
   # systemd.services.ollama.wantedBy = lib.mkForce [ ];
   # $ sudo systemctl start ollama
-
-  # Don't auto-start open-webui on frix. It's kind of a hog.
-  systemd.services.open-webui.wantedBy = lib.mkForce [ ];
-  # $ sudo systemctl start open-webui
 
   # trying out experimental gnome features
   programs.dconf.profiles.user.databases = [
@@ -209,86 +211,6 @@ in
   services.puma-dev = {
     enable = true;
     user = "carl";
-  };
-
-  services.ds4 = {
-    enable = true;
-    user = ds4User;
-    # Same scope ollama-rocm gets above, so the two share one ROCm build.
-    # ds4.nix re-applies its own localGpuTargets override on top; with matching
-    # targets that is a no-op and the derivations stay identical.
-    rocmPackages = rocmPkgs;
-    rocmGpuTarget = rocmTarget;
-  };
-
-  # ds4-server as a manually managed unit: `systemctl start|stop ds4`.
-  # Like ollama/open-webui above it never autostarts — the ~80 GiB model plus
-  # ROCm overhead leaves only ~16 GiB headroom, so only one runner at a time.
-  #
-  # Settings rationale (measured on this box at ctx=393216, prefill_chunk=2048:
-  # KV 5.23 GiB + buffers 1.50 GiB + model 80.76 GiB):
-  #   --ctx 524288            2^19. Think Max needs >= 393216; beyond that the
-  #                           ceiling is the managed-KV threshold below, not
-  #                           RAM. Compressed KV is ~13.1 KiB/token, so this
-  #                           plans KV 6.82 GiB + buffers 1.00 GiB = 7.82 GiB.
-  #                           The model supports 1048576, but that is ~15.5
-  #                           GiB of context and lands on the managed path.
-  #   --kv-disk-space-mb      8192 filled up and evicted constantly; there are
-  #                           2 TB free on this disk and it costs no RAM.
-  #   --kv-cache-cold-max-tokens
-  #                           default 30000 means cold prompts past 30k tokens
-  #                           are never checkpointed at all, which is most of
-  #                           them at this context size.
-  #   --prefill-chunk 1024    keeps context buffers (KV + 2*comp_cap*chunk*4B)
-  #                           under the 8 GiB threshold in
-  #                           ds4_gpu_should_use_managed_kv_cache() that would
-  #                           otherwise force the KV cache onto the slower
-  #                           demand-paged managed path; 2048 would be 8.91 GiB
-  #                           at this ctx. At ctx=393216 we benchmarked 2048
-  #                           (ds4-bench, 16k/32k/64k frontiers): decode
-  #                           14.57/13.92/13.07 t/s vs 14.15/13.39/12.45 on the
-  #                           managed path — and the gap widens with depth — for
-  #                           ~4% prefill (164.6 vs 170.0 t/s at 64k). 1024
-  #                           likely costs somewhat more prefill (unmeasured),
-  #                           which the disk KV cache largely hides on
-  #                           repeated prefixes.
-  systemd.services.ds4 = {
-    description = "DwarfStar (ds4) DeepSeek-V4 inference server";
-    after = [ "network.target" ];
-    wantedBy = [ ];
-
-    serviceConfig = {
-      Type = "simple";
-      User = ds4User;
-      Group = "users";
-      SupplementaryGroups = [ "render" "video" ];
-      WorkingDirectory = ds4Home;
-      Environment = [ "HOME=/home/${ds4User}" ];
-
-      ExecStart = lib.escapeShellArgs [
-        "${config.services.ds4.package}/bin/ds4-server"
-        "-m" ds4Model
-        "--ctx" "524288"
-        "--prefill-chunk" "1024"
-        "--kv-disk-dir" "${ds4Home}/server-kv"
-        "--kv-disk-space-mb" "131072"
-        "--kv-cache-cold-max-tokens" "250000"
-        "--host" "0.0.0.0"
-      ];
-
-      # ds4 sets its own oom_score_adj=1000 and volunteers as first OOM victim,
-      # so recover automatically when it loses that bet. An explicit
-      # `systemctl stop` is not a failure and will not be restarted.
-      Restart = "on-failure";
-      RestartSec = 10;
-
-      # Loading 80.76 GiB of tensors takes ~30s from warm page cache, longer cold.
-      TimeoutStartSec = 600;
-
-      # --ssd-streaming's expert cache uses mlock(); systemd units don't pick up
-      # the module's PAM limits.
-      LimitMEMLOCK = "infinity";
-    };
   };
 
   assertions = [

@@ -61,7 +61,7 @@
   boot.blacklistedKernelModules = [ "bmi160_spi" "bmi160_i2c" "bmi160_core" ];
 
   # bleeding edge kernel
-  boot.kernelPackages = pkgs.linuxPackages_latest;
+  dotbox.kernel = "latest";
 
   # Let the 780M borrow up to 48GiB of system RAM (GTT)
   boot.kernelParams = [ "ttm.pages_limit=12582912" ]; # 48GiB in 4KiB pages
@@ -89,10 +89,6 @@
     host = "127.0.0.1";
     environmentVariables.OLLAMA_IGPU_ENABLE = "1";
   };
-  services.open-webui.host = "127.0.0.1";
-  # Don't auto-start open-webui; it's a battery hog.
-  systemd.services.open-webui.wantedBy = lib.mkForce [ ];
-  # $ sudo systemctl start open-webui
 
   # fractional scaling (125% 150% 175%) for the high-DPI panel
   programs.dconf.profiles.user.databases = [

@@ -18,7 +18,7 @@
       ../includes/printing.nix
     ];
 
-  boot.kernelPackages = pkgs.linuxPackages_latest;
+  dotbox.kernel = "latest";
 
   environment.systemPackages = with pkgs; [
     nvtopPackages.amd
@@ -38,12 +38,6 @@
   services.ollama.environmentVariables = {
     OLLAMA_CONTEXT_LENGTH = "32768";
     OLLAMA_KV_CACHE_TYPE = "q8_0";
-  };
-
-  services.open-webui = {
-    environment = {
-      WEBUI_AUTH = "False";
-    };
   };
 
   # ──────────────────────────────────────────────────────────────────
