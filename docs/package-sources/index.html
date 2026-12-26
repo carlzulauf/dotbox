@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where dotbox's packages come from, and what they cost to build</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --fg: #1d1c1a; --muted: #6b6760; --rule: #e4e0d8;
+    --card: #ffffff; --code-bg: #f3f1ec; --accent: #c2410c; --accent-soft: #fff1e8;
+    --grid: #ece8e0;
+    --c-fixes: #257de0; --c-master: #f47230; --c-inputs: #00b894;
+    --c-local: #f2a600; --c-unfree: #ee7fac; --c-config: #008a17;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161513; --fg: #ebe8e2; --muted: #a29d94; --rule: #34312c;
+      --card: #1e1d1a; --code-bg: #24221f; --accent: #fb923c; --accent-soft: #2e2016;
+      --grid: #2a2824;
+      --c-fixes: #338ced; --c-master: #e76624; --c-inputs: #00a888;
+      --c-local: #d28e05; --c-unfree: #e24d8b; --c-config: #0aac23;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 2.1rem; line-height: 1.15; margin: 0 0 8px; letter-spacing: -0.02em; }
+  h2 { font-size: 1.4rem; margin: 56px 0 12px; padding-top: 12px; border-top: 1px solid var(--rule); }
+  p, li { max-width: 76ch; }
+  a { color: var(--accent); }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  code { font: 0.86em/1.5 ui-monospace, "JetBrains Mono", Menlo, monospace;
+    background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  .tldr { background: var(--accent-soft); border-left: 4px solid var(--accent);
+    padding: 16px 20px; border-radius: 0 8px 8px 0; margin: 24px 0; }
+  .tldr p { margin: 6px 0; }
+  .note { color: var(--muted); font-size: 0.9rem; }
+  details { margin: 12px 0; } summary { cursor: pointer; font-weight: 600; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.9rem; margin: 12px 0; }
+  th, td { text-align: left; vertical-align: top; padding: 7px 8px; border-bottom: 1px solid var(--rule); }
+  th { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  footer { margin-top: 64px; color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--rule); padding-top: 16px; }
+
+  /* legend */
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 16px 0 10px; font-size: 0.88rem; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; flex: none; }
+
+  /* stacked bars */
+  .bars { display: grid; grid-template-columns: 120px 1fr; gap: 8px 14px; align-items: center; margin: 8px 0; }
+  .bars .host { font: 600 0.92rem/1.2 ui-monospace, Menlo, monospace; text-align: right; }
+  .bars .host small { display: block; font: 400 0.72rem/1.3 system-ui, sans-serif; color: var(--muted); }
+  .track { position: relative; height: 22px; display: flex; gap: 2px; align-items: stretch; }
+  .seg { height: 100%; min-width: 3px; cursor: default; outline: none; }
+  .seg:last-of-type { border-radius: 0 4px 4px 0; }
+  .seg:hover, .seg:focus-visible { filter: brightness(1.12); box-shadow: 0 0 0 2px var(--fg) inset; }
+  .total { font: 600 0.85rem/1 system-ui, sans-serif; color: var(--fg); padding-left: 8px; align-self: center; white-space: nowrap; }
+  .bars .sep { grid-column: 1 / -1; border-top: 1px dashed var(--rule); margin: 6px 0; }
+  .axis { grid-column: 2; display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--muted); position: relative; height: 14px; }
+  .axis span { position: absolute; transform: translateX(-50%); }
+
+  /* matrix */
+  .matrix { overflow-x: auto; }
+  .matrix table { min-width: 860px; }
+  .matrix td.cell { text-align: center; width: 62px; font-variant-numeric: tabular-nums; }
+  .matrix th.h { text-align: center; font-family: ui-monospace, Menlo, monospace; text-transform: none; letter-spacing: 0; font-size: 0.82rem; color: var(--fg); }
+  .pill { display: inline-block; min-width: 30px; padding: 1px 7px; border-radius: 999px; font-weight: 700; font-size: 0.85rem;
+    background: var(--code-bg); border: 1px solid var(--rule); cursor: default; }
+  .pill.big { border-width: 2px; border-color: var(--fg); }
+  .free { color: var(--muted); font-size: 0.78rem; }
+  .grp td { background: var(--code-bg); font-weight: 700; font-size: 0.85rem; padding-top: 9px; }
+  .grp td .sw { vertical-align: -1px; margin-right: 6px; }
+  .where { color: var(--muted); font-size: 0.8rem; display: block; }
+  .tools { color: var(--muted); font-size: 0.78rem; white-space: nowrap; }
+
+  #tip { position: fixed; z-index: 10; pointer-events: none; background: var(--card); color: var(--fg);
+    border: 1px solid var(--rule); border-radius: 8px; padding: 9px 11px; font-size: 0.8rem; line-height: 1.45;
+    box-shadow: 0 6px 24px rgba(0,0,0,.18); max-width: 380px; display: none; }
+  #tip b { display: block; margin-bottom: 3px; }
+  #tip ul { margin: 4px 0 0; padding-left: 16px; } #tip li { margin: 0; }
+  @media (max-width: 720px) { .bars { grid-template-columns: 78px 1fr; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Where dotbox's packages come from</h1>
+<p class="sub">How much of each host's system has to be compiled, because no binary cache has it, and which choice in the config causes it. Snapshot of the lock as of <b>2026-12-25</b>: nixos-unstable <code>cdaea04 (Dec 24)</code>, master <code>5a58e42 (Dec 25)</code>. 8 of 11 hosts; nixd, obak and generic need <code>--impure</code> and weren't measured.</p>
+
+<div class="tldr">
+  <p><b>Tracking master is mostly free.</b> llmfit, herdr and frix's kernel all come from cache.nixos.org. Master only costs builds for frix's ROCm (8 heavy C++ builds), the ollama builds from <code>pkgs/ollama-vulkan</code>, and herdr-desktop (because its zstd fix changes it).</p>
+  <p><b>Your own flakes are the biggest steady cost.</b> overbee's rbbot CLI is on every host and builds 13 Ruby gems; its desktop app adds 6 more. voxtype compiles Rust and C++ on the four dictation hosts.</p>
+  <p><b><code>fixes.nix</code> adds 1–17 builds per host right now</b>, all temporary. They drop to zero as each fix is deleted once nixpkgs catches up.</p>
+  <p><b>Unfree apps</b> (Chrome, Slack, Zoom, Steam, …) are never in cache.nixos.org, but each one is a quick repackage of a vendor binary, not a compile.</p>
+</div>
+
+<h2 id="hosts">Uncached builds per host</h2>
+<p>Each bar counts the real builds a host needs after this lock update, colored by why the cache doesn't have them. Hover a segment to see the derivations. Builds go to frix (<code>--build-host frix</code>), which builds each derivation once, so the last bar, unique across all hosts, is roughly the cost of one <code>--update</code>.</p>
+<div class="legend" id="legend"></div>
+<div class="bars" id="bars"></div>
+<details>
+  <summary>Table view</summary>
+  <table id="barTable"></table>
+</details>
+<p class="note">Counts are derivations, not CPU time. One ROCm library takes far longer than a whole Ruby gem set. The matrix below marks the heavy toolchains. Excluded as trivial: 592–1230 derivations per host that only write config files, unpack crate tarballs or assemble FHS environments.</p>
+
+<h2 id="matrix">Every fresh source, per host</h2>
+<p>Rows are the things in the config that pull from somewhere other than plain nixos-unstable, plus the temporary fixes. A number is how many real builds that item costs on that host. <span class="free">cached</span> means it's on the host but comes straight from a binary cache. Blank means the host doesn't use it. An outlined number includes Rust, C++ or ROCm compiles.</p>
+<div class="matrix"><table id="matrixTable"></table></div>
+
+<h2 id="reading">Reading it</h2>
+<ul>
+  <li><b>Fresh-from-a-cache costs nothing to build.</b> Hydra builds master too, so <code>nixpkgs-master.foo</code> is usually cached within hours. The cost shows up when a package is overridden (herdr-desktop), built for a custom target (ROCm gfx1151), or built from a local recipe on master's toolchain (ollama-vulkan).</li>
+  <li><b>An input that doesn't follow your nixpkgs is fine for cache hits, but it duplicates closures.</b> llm-agents pins its own nixpkgs (Dec 17), so claude-code ships its own glibc 2.44-79 next to the system's 2.44-94. That's disk and download, not build time.</li>
+  <li><b>Candidates to drop:</b> frix's kernel from master is 7.4, the same version unstable has right now. xps's <code>linuxPackages_testing</code> fallback only activates while unstable is older than 7.4, so it's inactive.</li>
+  <li><b>A fix row going dark is the cue to delete it from <code>fixes.nix</code></b>. If a <code>--replace-fail</code> or a patch stops applying, the build fails loudly. That's the same cue.</li>
+</ul>
+
+<h2 id="method">How this was measured</h2>
+<p>For each host: evaluate <code>system.build.toplevel</code>, copy only its derivation graph into an empty throwaway store, and run <code>nix build --dry-run</code> against it with this machine's substituters (cache.nixos.org and cache.numtide.com). Everything listed as "will be built" isn't in either cache. From that list:</p>
+<ul>
+  <li><b>Trivial</b> derivations are dropped: <code>preferLocalBuild</code> or a bare <code>buildCommand</code> (runCommand/writeText, crate unpacks, FHS rootfs assembly).</li>
+  <li>The rest are <b>real builds</b>. Each one is grouped under the source that causes it, by derivation name: the fix, the master package, the flake input, the local package, unfree, or NixOS-generated.</li>
+  <li><b>Toolchains</b> come from each build's <code>nativeBuildInputs</code>/<code>buildInputs</code> (cargo, cmake, npm, sphinx, …).</li>
+</ul>
+<p class="note">A snapshot: a later lock or a Hydra catch-up changes every number. frix has already built most of these for this lock, so a rebuild there now takes minutes, not hours.</p>
+
+<footer>docs/package-sources · generated 2026-12-25 from <code>nix/flake.lock</code> + <code>nix/fixes.nix</code></footer>
+</main>
+<div id="tip" role="tooltip"></div>
+
+<script>
+const DATA = {"bars":{"frix":{"fixes":["gnome-secrets-14.2","open-webui-0.14.1","open-webui-frontend-0.14.1","open-webui-frontend-0.14.1-npm-deps","python3.14-3.14.11-doc","python3.14-chromadb-1.5.9","python3.14-hid-parser-0.1.0","python3.14-opentelemetry-instrumentation-fastapi-0.64b0","python3.14-opentelemetry-instrumentation-sqlalchemy-0.64b0","python3.14-pykeepass-4.2.0","solaar-1.1.20"],"master":["herdr-desktop-0.1.21","hipblas-7.2.4","hipblaslt-gfx1151-7.2.4","hipcub-7.2.4","ollama-0.40.25","ollama-0.40.25","rocblas-gfx1151-7.2.4","rocprim-7.2.4","rocsolver-gfx1151-7.2.4","rocsparse-gfx1151-7.2.4","rocwmma-7.2.4"],"inputs":["ds4-0-unstable-2026-09-12","overbee-0.2.1","overbee-desktop-0.2.1","overbee-gems","puma-dev-0.18.3","rbbot-ruby-gems","ruby4.0-base64-0.3.0","ruby4.0-diff-lcs-1.6.2","ruby4.0-kramdown-2.6.1","ruby4.0-kramdown-parser-gfm-1.1.0","ruby4.0-rexml-3.4.4","ruby4.0-rspec-core-3.13.7","ruby4.0-rspec-expectations-3.13.6","ruby4.0-rspec-mocks-3.13.9","ruby4.0-rspec-support-3.13.8","ruby4.0-unicode-display_width-3.3.0","ruby4.0-unicode-emoji-4.3.0","ruby4.0-websocket-driver-0.9.0","voxtype-gguf-worker-vulkan-1.4.0","voxtype-onnx-vulkan-1.4.0","vscode-extension-Shopify-ruby-lsp-0.10.6","vscode-extension-overbee-0.2.1","wrapped-ruby-rbbot-cli-gems"],"local":["vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6"],"unfree":["acli-unwrapped-1.3.43-stable","discord-unwrapped-1.0.173","google-chrome-159.0.8154.112","omnissa-horizon-client-2609","omnissa-horizon-files-2609","slack-4.53.304","steam-unwrapped-1.0.0.87","ventoy-1.1.18","zoom-7.2.5.6661"],"config":["linux-7.4-modules-shrunk","nss-cacert-3.131.1","qemu-ovmf-metadata","security-wrapper-qemu-bridge-helper-x86_64-unknown-linux-musl"]},"xps":{"fixes":["gnome-secrets-14.2","gnustep-base-1.29.0","innoextract-1.13.0","open-webui-0.14.1","open-webui-frontend-0.14.1","open-webui-frontend-0.14.1-npm-deps","openrct2-0.5.8","python3.14-3.14.11-doc","python3.14-chromadb-1.5.9","python3.14-hid-parser-0.1.0","python3.14-opentelemetry-instrumentation-fastapi-0.64b0","python3.14-opentelemetry-instrumentation-sqlalchemy-0.64b0","python3.14-pykeepass-4.2.0","solaar-1.1.20","unar-1.10.8"],"master":["herdr-desktop-0.1.21","ollama-0.40.25"],"inputs":["overbee-0.2.1","overbee-desktop-0.2.1","overbee-gems","puma-dev-0.18.3","rbbot-ruby-gems","ruby4.0-base64-0.3.0","ruby4.0-diff-lcs-1.6.2","ruby4.0-kramdown-2.6.1","ruby4.0-kramdown-parser-gfm-1.1.0","ruby4.0-rexml-3.4.4","ruby4.0-rspec-core-3.13.7","ruby4.0-rspec-expectations-3.13.6","ruby4.0-rspec-mocks-3.13.9","ruby4.0-rspec-support-3.13.8","ruby4.0-unicode-display_width-3.3.0","ruby4.0-unicode-emoji-4.3.0","ruby4.0-websocket-driver-0.9.0","voxtype-gguf-worker-vulkan-1.4.0","voxtype-onnx-1.4.0","vscode-extension-Shopify-ruby-lsp-0.10.6","vscode-extension-overbee-0.2.1","wrapped-ruby-rbbot-cli-gems","xps-battery-gui-0.1.0"],"local":["vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6"],"unfree":["acli-unwrapped-1.3.43-stable","discord-unwrapped-1.0.173","google-chrome-159.0.8154.112","omnissa-horizon-client-2609","omnissa-horizon-files-2609","slack-4.53.304","steam-unwrapped-1.0.0.87","ventoy-1.1.18","zoom-7.2.5.6661"],"config":["linux-7.4-modules-shrunk","nss-cacert-3.131.1","qemu-ovmf-metadata","security-wrapper-qemu-bridge-helper-x86_64-unknown-linux-musl"]},"phx":{"fixes":["gnome-secrets-14.2","gnustep-base-1.29.0","handheld-daemon-4.1.12","innoextract-1.13.0","open-webui-0.14.1","open-webui-frontend-0.14.1","open-webui-frontend-0.14.1-npm-deps","openrct2-0.5.8","python3.14-3.14.11-doc","python3.14-chromadb-1.5.9","python3.14-hid-parser-0.1.0","python3.14-opentelemetry-instrumentation-fastapi-0.64b0","python3.14-opentelemetry-instrumentation-sqlalchemy-0.64b0","python3.14-pykeepass-4.2.0","solaar-1.1.20","unar-1.10.8"],"master":["herdr-desktop-0.1.21","ollama-0.40.25"],"inputs":["overbee-0.2.1","overbee-desktop-0.2.1","overbee-gems","rbbot-ruby-gems","ruby4.0-base64-0.3.0","ruby4.0-diff-lcs-1.6.2","ruby4.0-kramdown-2.6.1","ruby4.0-kramdown-parser-gfm-1.1.0","ruby4.0-rexml-3.4.4","ruby4.0-rspec-core-3.13.7","ruby4.0-rspec-expectations-3.13.6","ruby4.0-rspec-mocks-3.13.9","ruby4.0-rspec-support-3.13.8","ruby4.0-unicode-display_width-3.3.0","ruby4.0-unicode-emoji-4.3.0","ruby4.0-websocket-driver-0.9.0","voxtype-gguf-worker-vulkan-1.4.0","voxtype-onnx-vulkan-1.4.0","vscode-extension-Shopify-ruby-lsp-0.10.6","vscode-extension-overbee-0.2.1","wrapped-ruby-rbbot-cli-gems"],"local":["vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6"],"unfree":["acli-unwrapped-1.3.43-stable","discord-unwrapped-1.0.173","google-chrome-159.0.8154.112","omnissa-horizon-client-2609","omnissa-horizon-files-2609","slack-4.53.304","steam-unwrapped-1.0.0.87","ventoy-1.1.18","zoom-7.2.5.6661"],"config":["linux-7.4-modules-shrunk","qemu-ovmf-metadata","security-wrapper-qemu-bridge-helper-x86_64-unknown-linux-musl"]},"xtv":{"fixes":["gnome-secrets-14.2","gnustep-base-1.29.0","innoextract-1.13.0","open-webui-0.14.1","open-webui-frontend-0.14.1","open-webui-frontend-0.14.1-npm-deps","openrct2-0.5.8","python3.14-3.14.11-doc","python3.14-chromadb-1.5.9","python3.14-hid-parser-0.1.0","python3.14-opentelemetry-instrumentation-fastapi-0.64b0","python3.14-opentelemetry-instrumentation-sqlalchemy-0.64b0","python3.14-pykeepass-4.2.0","solaar-1.1.20","unar-1.10.8"],"master":["herdr-desktop-0.1.21","ollama-0.40.25"],"inputs":["overbee-0.2.1","overbee-desktop-0.2.1","overbee-gems","rbbot-ruby-gems","ruby4.0-base64-0.3.0","ruby4.0-diff-lcs-1.6.2","ruby4.0-kramdown-2.6.1","ruby4.0-kramdown-parser-gfm-1.1.0","ruby4.0-rexml-3.4.4","ruby4.0-rspec-core-3.13.7","ruby4.0-rspec-expectations-3.13.6","ruby4.0-rspec-mocks-3.13.9","ruby4.0-rspec-support-3.13.8","ruby4.0-unicode-display_width-3.3.0","ruby4.0-unicode-emoji-4.3.0","ruby4.0-websocket-driver-0.9.0","vscode-extension-Shopify-ruby-lsp-0.10.6","vscode-extension-overbee-0.2.1","wrapped-ruby-rbbot-cli-gems"],"local":["vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6"],"unfree":["discord-unwrapped-1.0.173","google-chrome-159.0.8154.112","steam-unwrapped-1.0.0.87","ventoy-1.1.18"],"config":["linux-7.4-modules-shrunk","qemu-ovmf-metadata","security-wrapper-qemu-bridge-helper-x86_64-unknown-linux-musl"]},"enix":{"fixes":["gnome-secrets-14.2","python3.14-3.14.11-doc","python3.14-hid-parser-0.1.0","python3.14-pykeepass-4.2.0","solaar-1.1.20"],"master":["herdr-desktop-0.1.21"],"inputs":["overbee-0.2.1","overbee-desktop-0.2.1","overbee-gems","rbbot-ruby-gems","ruby4.0-base64-0.3.0","ruby4.0-diff-lcs-1.6.2","ruby4.0-kramdown-2.6.1","ruby4.0-kramdown-parser-gfm-1.1.0","ruby4.0-rexml-3.4.4","ruby4.0-rspec-core-3.13.7","ruby4.0-rspec-expectations-3.13.6","ruby4.0-rspec-mocks-3.13.9","ruby4.0-rspec-support-3.13.8","ruby4.0-unicode-display_width-3.3.0","ruby4.0-unicode-emoji-4.3.0","ruby4.0-websocket-driver-0.9.0","voxtype-gguf-worker-vulkan-1.4.0","voxtype-onnx-1.4.0","vscode-extension-Shopify-ruby-lsp-0.10.6","vscode-extension-overbee-0.2.1","wrapped-ruby-rbbot-cli-gems"],"local":["synaptics-00e7-fpdrv-0-unstable-2026-08-29","vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6"],"unfree":["discord-unwrapped-1.0.173","google-chrome-159.0.8154.112","slack-4.53.304","steam-unwrapped-1.0.0.87","ventoy-1.1.18","zoom-7.2.5.6661"],"config":["linux-7.4-modules-shrunk","qemu-ovmf-metadata","security-wrapper-qemu-bridge-helper-x86_64-unknown-linux-musl"]},"nax":{"fixes":["gnome-secrets-14.2","open-webui-0.14.1","open-webui-frontend-0.14.1","open-webui-frontend-0.14.1-npm-deps","python3.14-3.14.11-doc","python3.14-chromadb-1.5.9","python3.14-hid-parser-0.1.0","python3.14-opentelemetry-instrumentation-fastapi-0.64b0","python3.14-opentelemetry-instrumentation-sqlalchemy-0.64b0","python3.14-pykeepass-4.2.0","solaar-1.1.20"],"master":["ollama-0.40.25"],"inputs":["ruby4.0-base64-0.3.0","ruby4.0-diff-lcs-1.6.2","ruby4.0-kramdown-2.6.1","ruby4.0-kramdown-parser-gfm-1.1.0","ruby4.0-rexml-3.4.4","ruby4.0-rspec-core-3.13.7","ruby4.0-rspec-expectations-3.13.6","ruby4.0-rspec-mocks-3.13.9","ruby4.0-rspec-support-3.13.8","ruby4.0-unicode-display_width-3.3.0","ruby4.0-unicode-emoji-4.3.0","ruby4.0-websocket-driver-0.9.0","wrapped-ruby-rbbot-cli-gems"],"local":["vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6"],"unfree":["google-chrome-159.0.8154.112","ventoy-1.1.18"],"config":["linux-6.18.71-modules-shrunk","qemu-ovmf-metadata","security-wrapper-qemu-bridge-helper-x86_64-unknown-linux-musl"]},"khoa":{"fixes":["python3.14-3.14.11-doc"],"master":[],"inputs":["ruby4.0-base64-0.3.0","ruby4.0-diff-lcs-1.6.2","ruby4.0-kramdown-2.6.1","ruby4.0-kramdown-parser-gfm-1.1.0","ruby4.0-rexml-3.4.4","ruby4.0-rspec-core-3.13.7","ruby4.0-rspec-expectations-3.13.6","ruby4.0-rspec-mocks-3.13.9","ruby4.0-rspec-support-3.13.8","ruby4.0-unicode-display_width-3.3.0","ruby4.0-unicode-emoji-4.3.0","ruby4.0-websocket-driver-0.9.0","wrapped-ruby-rbbot-cli-gems"],"local":["vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6"],"unfree":["google-chrome-159.0.8154.112","ventoy-1.1.18"],"config":["linux-6.18.71-modules-shrunk","xwayland-26.1.0"]},"nirvm":{"fixes":["python3.14-3.14.11-doc"],"master":[],"inputs":["ruby4.0-base64-0.3.0","ruby4.0-diff-lcs-1.6.2","ruby4.0-kramdown-2.6.1","ruby4.0-kramdown-parser-gfm-1.1.0","ruby4.0-rexml-3.4.4","ruby4.0-rspec-core-3.13.7","ruby4.0-rspec-expectations-3.13.6","ruby4.0-rspec-mocks-3.13.9","ruby4.0-rspec-support-3.13.8","ruby4.0-unicode-display_width-3.3.0","ruby4.0-unicode-emoji-4.3.0","ruby4.0-websocket-driver-0.9.0","wrapped-ruby-rbbot-cli-gems"],"local":["vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6"],"unfree":["google-chrome-159.0.8154.112","ventoy-1.1.18"],"config":["linux-6.18.71-modules-shrunk"]},"unique":{"fixes":["gnome-secrets-14.2","gnustep-base-1.29.0","handheld-daemon-4.1.12","innoextract-1.13.0","open-webui-0.14.1","open-webui-frontend-0.14.1","open-webui-frontend-0.14.1-npm-deps","openrct2-0.5.8","python3.14-3.14.11-doc","python3.14-chromadb-1.5.9","python3.14-hid-parser-0.1.0","python3.14-opentelemetry-instrumentation-fastapi-0.64b0","python3.14-opentelemetry-instrumentation-sqlalchemy-0.64b0","python3.14-pykeepass-4.2.0","solaar-1.1.20","unar-1.10.8"],"master":["herdr-desktop-0.1.21","hipblas-7.2.4","hipblaslt-gfx1151-7.2.4","hipcub-7.2.4","ollama-0.40.25","ollama-0.40.25","rocblas-gfx1151-7.2.4","rocprim-7.2.4","rocsolver-gfx1151-7.2.4","rocsparse-gfx1151-7.2.4","rocwmma-7.2.4"],"inputs":["ds4-0-unstable-2026-09-12","overbee-0.2.1","overbee-desktop-0.2.1","overbee-gems","puma-dev-0.18.3","rbbot-ruby-gems","ruby4.0-base64-0.3.0","ruby4.0-diff-lcs-1.6.2","ruby4.0-kramdown-2.6.1","ruby4.0-kramdown-parser-gfm-1.1.0","ruby4.0-rexml-3.4.4","ruby4.0-rspec-core-3.13.7","ruby4.0-rspec-expectations-3.13.6","ruby4.0-rspec-mocks-3.13.9","ruby4.0-rspec-support-3.13.8","ruby4.0-unicode-display_width-3.3.0","ruby4.0-unicode-emoji-4.3.0","ruby4.0-websocket-driver-0.9.0","voxtype-gguf-worker-vulkan-1.4.0","voxtype-onnx-1.4.0","voxtype-onnx-vulkan-1.4.0","vscode-extension-Shopify-ruby-lsp-0.10.6","vscode-extension-overbee-0.2.1","wrapped-ruby-rbbot-cli-gems","xps-battery-gui-0.1.0"],"local":["synaptics-00e7-fpdrv-0-unstable-2026-08-29","vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6"],"unfree":["acli-unwrapped-1.3.43-stable","discord-unwrapped-1.0.173","google-chrome-159.0.8154.112","omnissa-horizon-client-2609","omnissa-horizon-files-2609","slack-4.53.304","steam-unwrapped-1.0.0.87","ventoy-1.1.18","zoom-7.2.5.6661"],"config":["linux-6.18.71-modules-shrunk","linux-7.4-modules-shrunk","nss-cacert-3.131.1","qemu-ovmf-metadata","security-wrapper-qemu-bridge-helper-x86_64-unknown-linux-musl","xwayland-26.1.0"]}},"items":[{"group":"fixes","label":"solaar \u2190 hid-parser","where":"fixes.nix: flit_core <4 pin","tools":"python","cells":{"frix":{"n":2,"names":["python3.14-hid-parser-0.1.0","solaar-1.1.20"]},"xps":{"n":2,"names":["python3.14-hid-parser-0.1.0","solaar-1.1.20"]},"phx":{"n":2,"names":["python3.14-hid-parser-0.1.0","solaar-1.1.20"]},"xtv":{"n":2,"names":["python3.14-hid-parser-0.1.0","solaar-1.1.20"]},"enix":{"n":2,"names":["python3.14-hid-parser-0.1.0","solaar-1.1.20"]},"nax":{"n":2,"names":["python3.14-hid-parser-0.1.0","solaar-1.1.20"]}}},{"group":"fixes","label":"gnome-secrets \u2190 pykeepass","where":"fixes.nix: OTP test vs pyotp","tools":"python","cells":{"frix":{"n":2,"names":["gnome-secrets-14.2","python3.14-pykeepass-4.2.0"]},"xps":{"n":2,"names":["gnome-secrets-14.2","python3.14-pykeepass-4.2.0"]},"phx":{"n":2,"names":["gnome-secrets-14.2","python3.14-pykeepass-4.2.0"]},"xtv":{"n":2,"names":["gnome-secrets-14.2","python3.14-pykeepass-4.2.0"]},"enix":{"n":2,"names":["gnome-secrets-14.2","python3.14-pykeepass-4.2.0"]},"nax":{"n":2,"names":["gnome-secrets-14.2","python3.14-pykeepass-4.2.0"]}}},{"group":"fixes","label":"open-webui \u2190 chromadb, opentelemetry \u00d72","where":"fixes.nix: tests vs sqlalchemy 2.1, FastAPI, pytest 9.2","tools":"Rust (chromadb), npm (frontend), python","cells":{"frix":{"n":6,"names":["open-webui-0.14.1","open-webui-frontend-0.14.1","open-webui-frontend-0.14.1-npm-deps","python3.14-chromadb-1.5.9","python3.14-opentelemetry-instrumentation-fastapi-0.64b0","python3.14-opentelemetry-instrumentation-sqlalchemy-0.64b0"]},"xps":{"n":6,"names":["open-webui-0.14.1","open-webui-frontend-0.14.1","open-webui-frontend-0.14.1-npm-deps","python3.14-chromadb-1.5.9","python3.14-opentelemetry-instrumentation-fastapi-0.64b0","python3.14-opentelemetry-instrumentation-sqlalchemy-0.64b0"]},"phx":{"n":6,"names":["open-webui-0.14.1","open-webui-frontend-0.14.1","open-webui-frontend-0.14.1-npm-deps","python3.14-chromadb-1.5.9","python3.14-opentelemetry-instrumentation-fastapi-0.64b0","python3.14-opentelemetry-instrumentation-sqlalchemy-0.64b0"]},"xtv":{"n":6,"names":["open-webui-0.14.1","open-webui-frontend-0.14.1","open-webui-frontend-0.14.1-npm-deps","python3.14-chromadb-1.5.9","python3.14-opentelemetry-instrumentation-fastapi-0.64b0","python3.14-opentelemetry-instrumentation-sqlalchemy-0.64b0"]},"nax":{"n":6,"names":["open-webui-0.14.1","open-webui-frontend-0.14.1","open-webui-frontend-0.14.1-npm-deps","python3.14-chromadb-1.5.9","python3.14-opentelemetry-instrumentation-fastapi-0.64b0","python3.14-opentelemetry-instrumentation-sqlalchemy-0.64b0"]}}},{"group":"fixes","label":"openrct2 \u2190 gnustep-base, unar, innoextract","where":"fixes.nix: clang configure check","tools":"C/C++","cells":{"xps":{"n":4,"names":["gnustep-base-1.29.0","innoextract-1.13.0","openrct2-0.5.8","unar-1.10.8"]},"phx":{"n":4,"names":["gnustep-base-1.29.0","innoextract-1.13.0","openrct2-0.5.8","unar-1.10.8"]},"xtv":{"n":4,"names":["gnustep-base-1.29.0","innoextract-1.13.0","openrct2-0.5.8","unar-1.10.8"]}}},{"group":"fixes","label":"handheld-daemon","where":"fixes.nix: metadata check (phx)","tools":"python","cells":{"phx":{"n":1,"names":["handheld-daemon-4.1.12"]}}},{"group":"fixes","label":"python3 HTML docs","where":"fixes.nix: sphinx 9.2 path","tools":"sphinx","cells":{"frix":{"n":1,"names":["python3.14-3.14.11-doc"]},"xps":{"n":1,"names":["python3.14-3.14.11-doc"]},"phx":{"n":1,"names":["python3.14-3.14.11-doc"]},"xtv":{"n":1,"names":["python3.14-3.14.11-doc"]},"enix":{"n":1,"names":["python3.14-3.14.11-doc"]},"nax":{"n":1,"names":["python3.14-3.14.11-doc"]},"khoa":{"n":1,"names":["python3.14-3.14.11-doc"]},"nirvm":{"n":1,"names":["python3.14-3.14.11-doc"]}}},{"group":"master","label":"llmfit","where":"includes/ai.nix","tools":"","cells":{"frix":{"free":true},"xps":{"free":true},"phx":{"free":true},"xtv":{"free":true},"nax":{"free":true}}},{"group":"master","label":"herdr","where":"includes/ai-desktop.nix","tools":"","cells":{"frix":{"free":true},"xps":{"free":true},"phx":{"free":true},"xtv":{"free":true},"enix":{"free":true}}},{"group":"master","label":"herdr-desktop","where":"includes/ai-desktop.nix (+ zstd fix in fixes.nix, which is why it isn't cached)","tools":"Rust","cells":{"frix":{"n":1,"names":["herdr-desktop-0.1.21"]},"xps":{"n":1,"names":["herdr-desktop-0.1.21"]},"phx":{"n":1,"names":["herdr-desktop-0.1.21"]},"xtv":{"n":1,"names":["herdr-desktop-0.1.21"]},"enix":{"n":1,"names":["herdr-desktop-0.1.21"]}}},{"group":"master","label":"ollama (pkgs/ollama-vulkan; frix adds ollama-rocm)","where":"includes/ai.nix, machines/frix.nix","tools":"C/C++, Vulkan shaders","cells":{"frix":{"n":2,"names":["ollama-0.40.25","ollama-0.40.25"]},"xps":{"n":1,"names":["ollama-0.40.25"]},"phx":{"n":1,"names":["ollama-0.40.25"]},"xtv":{"n":1,"names":["ollama-0.40.25"]},"nax":{"n":1,"names":["ollama-0.40.25"]}}},{"group":"master","label":"ROCm for gfx1151 (ds4 + ollama-rocm)","where":"machines/frix.nix","tools":"C++/HIP, the heaviest builds here","cells":{"frix":{"n":8,"names":["hipblas-7.2.4","hipblaslt-gfx1151-7.2.4","hipcub-7.2.4","rocblas-gfx1151-7.2.4","rocprim-7.2.4","rocsolver-gfx1151-7.2.4","rocsparse-gfx1151-7.2.4","rocwmma-7.2.4"]}}},{"group":"master","label":"Linux kernel (linuxPackages_latest)","where":"machines/frix.nix: 7.4, same version unstable has now","tools":"","cells":{"frix":{"free":true}}},{"group":"master","label":"linuxPackages_testing fallback","where":"machines/xps.nix: only used while unstable is older than 7.4; inactive now","tools":"","cells":{}},{"group":"inputs","label":"llm-agents: claude-code, pi, agent-browser","where":"includes/defaults.nix (own nixpkgs, Dec 17: a second glibc in the closure)","tools":"","cells":{"frix":{"free":true},"xps":{"free":true},"phx":{"free":true},"xtv":{"free":true},"enix":{"free":true},"nax":{"free":true},"khoa":{"free":true},"nirvm":{"free":true}}},{"group":"inputs","label":"llm-agents: claude-desktop","where":"includes/ai-desktop.nix","tools":"","cells":{"frix":{"free":true},"xps":{"free":true},"phx":{"free":true},"xtv":{"free":true},"enix":{"free":true}}},{"group":"inputs","label":"overbee: rbbot CLI","where":"includes/defaults.nix","tools":"Ruby gems","cells":{"frix":{"n":13,"names":["ruby4.0-base64-0.3.0","ruby4.0-diff-lcs-1.6.2","ruby4.0-kramdown-2.6.1","ruby4.0-kramdown-parser-gfm-1.1.0","ruby4.0-rexml-3.4.4","ruby4.0-rspec-core-3.13.7","ruby4.0-rspec-expectations-3.13.6","ruby4.0-rspec-mocks-3.13.9","ruby4.0-rspec-support-3.13.8","ruby4.0-unicode-display_width-3.3.0","ruby4.0-unicode-emoji-4.3.0","ruby4.0-websocket-driver-0.9.0","wrapped-ruby-rbbot-cli-gems"]},"xps":{"n":13,"names":["ruby4.0-base64-0.3.0","ruby4.0-diff-lcs-1.6.2","ruby4.0-kramdown-2.6.1","ruby4.0-kramdown-parser-gfm-1.1.0","ruby4.0-rexml-3.4.4","ruby4.0-rspec-core-3.13.7","ruby4.0-rspec-expectations-3.13.6","ruby4.0-rspec-mocks-3.13.9","ruby4.0-rspec-support-3.13.8","ruby4.0-unicode-display_width-3.3.0","ruby4.0-unicode-emoji-4.3.0","ruby4.0-websocket-driver-0.9.0","wrapped-ruby-rbbot-cli-gems"]},"phx":{"n":13,"names":["ruby4.0-base64-0.3.0","ruby4.0-diff-lcs-1.6.2","ruby4.0-kramdown-2.6.1","ruby4.0-kramdown-parser-gfm-1.1.0","ruby4.0-rexml-3.4.4","ruby4.0-rspec-core-3.13.7","ruby4.0-rspec-expectations-3.13.6","ruby4.0-rspec-mocks-3.13.9","ruby4.0-rspec-support-3.13.8","ruby4.0-unicode-display_width-3.3.0","ruby4.0-unicode-emoji-4.3.0","ruby4.0-websocket-driver-0.9.0","wrapped-ruby-rbbot-cli-gems"]},"xtv":{"n":13,"names":["ruby4.0-base64-0.3.0","ruby4.0-diff-lcs-1.6.2","ruby4.0-kramdown-2.6.1","ruby4.0-kramdown-parser-gfm-1.1.0","ruby4.0-rexml-3.4.4","ruby4.0-rspec-core-3.13.7","ruby4.0-rspec-expectations-3.13.6","ruby4.0-rspec-mocks-3.13.9","ruby4.0-rspec-support-3.13.8","ruby4.0-unicode-display_width-3.3.0","ruby4.0-unicode-emoji-4.3.0","ruby4.0-websocket-driver-0.9.0","wrapped-ruby-rbbot-cli-gems"]},"enix":{"n":13,"names":["ruby4.0-base64-0.3.0","ruby4.0-diff-lcs-1.6.2","ruby4.0-kramdown-2.6.1","ruby4.0-kramdown-parser-gfm-1.1.0","ruby4.0-rexml-3.4.4","ruby4.0-rspec-core-3.13.7","ruby4.0-rspec-expectations-3.13.6","ruby4.0-rspec-mocks-3.13.9","ruby4.0-rspec-support-3.13.8","ruby4.0-unicode-display_width-3.3.0","ruby4.0-unicode-emoji-4.3.0","ruby4.0-websocket-driver-0.9.0","wrapped-ruby-rbbot-cli-gems"]},"nax":{"n":13,"names":["ruby4.0-base64-0.3.0","ruby4.0-diff-lcs-1.6.2","ruby4.0-kramdown-2.6.1","ruby4.0-kramdown-parser-gfm-1.1.0","ruby4.0-rexml-3.4.4","ruby4.0-rspec-core-3.13.7","ruby4.0-rspec-expectations-3.13.6","ruby4.0-rspec-mocks-3.13.9","ruby4.0-rspec-support-3.13.8","ruby4.0-unicode-display_width-3.3.0","ruby4.0-unicode-emoji-4.3.0","ruby4.0-websocket-driver-0.9.0","wrapped-ruby-rbbot-cli-gems"]},"khoa":{"n":13,"names":["ruby4.0-base64-0.3.0","ruby4.0-diff-lcs-1.6.2","ruby4.0-kramdown-2.6.1","ruby4.0-kramdown-parser-gfm-1.1.0","ruby4.0-rexml-3.4.4","ruby4.0-rspec-core-3.13.7","ruby4.0-rspec-expectations-3.13.6","ruby4.0-rspec-mocks-3.13.9","ruby4.0-rspec-support-3.13.8","ruby4.0-unicode-display_width-3.3.0","ruby4.0-unicode-emoji-4.3.0","ruby4.0-websocket-driver-0.9.0","wrapped-ruby-rbbot-cli-gems"]},"nirvm":{"n":13,"names":["ruby4.0-base64-0.3.0","ruby4.0-diff-lcs-1.6.2","ruby4.0-kramdown-2.6.1","ruby4.0-kramdown-parser-gfm-1.1.0","ruby4.0-rexml-3.4.4","ruby4.0-rspec-core-3.13.7","ruby4.0-rspec-expectations-3.13.6","ruby4.0-rspec-mocks-3.13.9","ruby4.0-rspec-support-3.13.8","ruby4.0-unicode-display_width-3.3.0","ruby4.0-unicode-emoji-4.3.0","ruby4.0-websocket-driver-0.9.0","wrapped-ruby-rbbot-cli-gems"]}}},{"group":"inputs","label":"overbee: desktop app","where":"includes/ai-desktop.nix","tools":"Ruby gems, Electron","cells":{"frix":{"n":6,"names":["overbee-0.2.1","overbee-desktop-0.2.1","overbee-gems","rbbot-ruby-gems","vscode-extension-Shopify-ruby-lsp-0.10.6","vscode-extension-overbee-0.2.1"]},"xps":{"n":6,"names":["overbee-0.2.1","overbee-desktop-0.2.1","overbee-gems","rbbot-ruby-gems","vscode-extension-Shopify-ruby-lsp-0.10.6","vscode-extension-overbee-0.2.1"]},"phx":{"n":6,"names":["overbee-0.2.1","overbee-desktop-0.2.1","overbee-gems","rbbot-ruby-gems","vscode-extension-Shopify-ruby-lsp-0.10.6","vscode-extension-overbee-0.2.1"]},"xtv":{"n":6,"names":["overbee-0.2.1","overbee-desktop-0.2.1","overbee-gems","rbbot-ruby-gems","vscode-extension-Shopify-ruby-lsp-0.10.6","vscode-extension-overbee-0.2.1"]},"enix":{"n":6,"names":["overbee-0.2.1","overbee-desktop-0.2.1","overbee-gems","rbbot-ruby-gems","vscode-extension-Shopify-ruby-lsp-0.10.6","vscode-extension-overbee-0.2.1"]}}},{"group":"inputs","label":"voxtype (ONNX; Vulkan on frix/phx)","where":"includes/dictation.nix","tools":"Rust, C++ (whisper.cpp)","cells":{"frix":{"n":2,"names":["voxtype-gguf-worker-vulkan-1.4.0","voxtype-onnx-vulkan-1.4.0"]},"xps":{"n":2,"names":["voxtype-gguf-worker-vulkan-1.4.0","voxtype-onnx-1.4.0"]},"phx":{"n":2,"names":["voxtype-gguf-worker-vulkan-1.4.0","voxtype-onnx-vulkan-1.4.0"]},"enix":{"n":2,"names":["voxtype-gguf-worker-vulkan-1.4.0","voxtype-onnx-1.4.0"]}}},{"group":"inputs","label":"ds4 (DeepSeek runner)","where":"machines/frix.nix","tools":"C/C++","cells":{"frix":{"n":1,"names":["ds4-0-unstable-2026-09-12"]}}},{"group":"inputs","label":"puma-dev","where":"machines/frix.nix, machines/xps.nix","tools":"Go","cells":{"frix":{"n":1,"names":["puma-dev-0.18.3"]},"xps":{"n":1,"names":["puma-dev-0.18.3"]}}},{"group":"inputs","label":"xps-battery","where":"machines/xps.nix","tools":"python","cells":{"xps":{"n":1,"names":["xps-battery-gui-0.1.0"]}}},{"group":"local","label":"open-vsx extensions (nvfetcher)","where":"includes/gui.nix \u2192 pkgs/open-vsx-extensions","tools":"download + unpack","cells":{"frix":{"n":4,"names":["vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6"]},"xps":{"n":4,"names":["vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6"]},"phx":{"n":4,"names":["vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6"]},"xtv":{"n":4,"names":["vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6"]},"enix":{"n":4,"names":["vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6"]},"nax":{"n":2,"names":["vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6"]},"khoa":{"n":2,"names":["vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6"]},"nirvm":{"n":2,"names":["vscode-extension-XanderDoom-haml-hero-1.0.1","vscode-extension-britesnow-vscode-toggle-quotes-0.3.6"]}}},{"group":"local","label":"t3code-desktop (nvfetcher)","where":"includes/ai-desktop.nix \u2192 pkgs/t3code-desktop","tools":"unpack only","cells":{"frix":{"free":true},"xps":{"free":true},"phx":{"free":true},"xtv":{"free":true},"enix":{"free":true}}},{"group":"local","label":"synaptics-00e7 fingerprint driver","where":"machines/enix.nix \u2192 pkgs/synaptics-00e7","tools":"","cells":{"enix":{"n":1,"names":["synaptics-00e7-fpdrv-0-unstable-2026-08-29"]}}},{"group":"unfree","label":"Chrome, Slack, Zoom, Discord, Steam, acli, Ventoy, Horizon","where":"various; Horizon's gtk2 fix is in fixes.nix","tools":"repackaging binaries","cells":{"frix":{"n":9,"names":["acli-unwrapped-1.3.43-stable","discord-unwrapped-1.0.173","google-chrome-159.0.8154.112","omnissa-horizon-client-2609","omnissa-horizon-files-2609","slack-4.53.304","steam-unwrapped-1.0.0.87","ventoy-1.1.18","zoom-7.2.5.6661"]},"xps":{"n":9,"names":["acli-unwrapped-1.3.43-stable","discord-unwrapped-1.0.173","google-chrome-159.0.8154.112","omnissa-horizon-client-2609","omnissa-horizon-files-2609","slack-4.53.304","steam-unwrapped-1.0.0.87","ventoy-1.1.18","zoom-7.2.5.6661"]},"phx":{"n":9,"names":["acli-unwrapped-1.3.43-stable","discord-unwrapped-1.0.173","google-chrome-159.0.8154.112","omnissa-horizon-client-2609","omnissa-horizon-files-2609","slack-4.53.304","steam-unwrapped-1.0.0.87","ventoy-1.1.18","zoom-7.2.5.6661"]},"xtv":{"n":4,"names":["discord-unwrapped-1.0.173","google-chrome-159.0.8154.112","steam-unwrapped-1.0.0.87","ventoy-1.1.18"]},"enix":{"n":6,"names":["discord-unwrapped-1.0.173","google-chrome-159.0.8154.112","slack-4.53.304","steam-unwrapped-1.0.0.87","ventoy-1.1.18","zoom-7.2.5.6661"]},"nax":{"n":2,"names":["google-chrome-159.0.8154.112","ventoy-1.1.18"]},"khoa":{"n":2,"names":["google-chrome-159.0.8154.112","ventoy-1.1.18"]},"nirvm":{"n":2,"names":["google-chrome-159.0.8154.112","ventoy-1.1.18"]}}},{"group":"config","label":"NixOS-generated: initrd modules, libvirt OVMF + wrapper, puma-dev CA bundle, khoa's xwayland","where":"configuration","tools":"small","cells":{"frix":{"n":4,"names":["linux-7.4-modules-shrunk","nss-cacert-3.131.1","qemu-ovmf-metadata","security-wrapper-qemu-bridge-helper-x86_64-unknown-linux-musl"]},"xps":{"n":4,"names":["linux-7.4-modules-shrunk","nss-cacert-3.131.1","qemu-ovmf-metadata","security-wrapper-qemu-bridge-helper-x86_64-unknown-linux-musl"]},"phx":{"n":3,"names":["linux-7.4-modules-shrunk","qemu-ovmf-metadata","security-wrapper-qemu-bridge-helper-x86_64-unknown-linux-musl"]},"xtv":{"n":3,"names":["linux-7.4-modules-shrunk","qemu-ovmf-metadata","security-wrapper-qemu-bridge-helper-x86_64-unknown-linux-musl"]},"enix":{"n":3,"names":["linux-7.4-modules-shrunk","qemu-ovmf-metadata","security-wrapper-qemu-bridge-helper-x86_64-unknown-linux-musl"]},"nax":{"n":3,"names":["linux-6.18.71-modules-shrunk","qemu-ovmf-metadata","security-wrapper-qemu-bridge-helper-x86_64-unknown-linux-musl"]},"khoa":{"n":2,"names":["linux-6.18.71-modules-shrunk","xwayland-26.1.0"]},"nirvm":{"n":1,"names":["linux-6.18.71-modules-shrunk"]}}}],"meta":{"hosts":["frix","xps","phx","xtv","enix","nax","khoa","nirvm"],"totals":{"frix":62,"xps":57,"phx":55,"xtv":47,"enix":41,"nax":32,"khoa":20,"nirvm":19},"trivial":{"frix":1219,"xps":1230,"phx":1217,"xtv":854,"enix":1158,"nax":763,"khoa":717,"nirvm":592}}};
+const CATS = [
+  ["fixes",  "fixes.nix (temporary)"],
+  ["master", "nixpkgs-master"],
+  ["inputs", "Other flake inputs"],
+  ["local",  "Local nix/pkgs"],
+  ["unfree", "Unfree (never cached)"],
+  ["config", "NixOS-generated"],
+];
+const LABEL = Object.fromEntries(CATS);
+const HOSTS = DATA.meta.hosts;
+const ROLE = { frix: "build host", xps: "laptop", phx: "handheld", xtv: "tv", enix: "2-in-1", nax: "server", khoa: "old laptop", nirvm: "niri VM", unique: "one --update" };
+const tip = document.getElementById("tip");
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function counted(names) { const m = new Map(); names.forEach(n => m.set(n, (m.get(n) || 0) + 1)); return [...m].map(([n, k]) => k > 1 ? `${n} ×${k}` : n); }
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = "block"; moveTip(e); }
+function moveTip(e) {
+  const r = e.target.getBoundingClientRect();
+  const x = e.clientX ?? (r.left + r.width / 2), y = e.clientY ?? r.bottom;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(window.innerWidth - w - 8, Math.max(8, x + 14)) + "px";
+  tip.style.top = (y + 18 + h > window.innerHeight ? y - h - 12 : y + 18) + "px";
+}
+function hideTip() { tip.style.display = "none"; }
+function bindTip(el, html) {
+  el.tabIndex = 0;
+  el.addEventListener("mouseenter", e => showTip(e, html));
+  el.addEventListener("mousemove", moveTip);
+  el.addEventListener("mouseleave", hideTip);
+  el.addEventListener("focus", e => showTip(e, html));
+  el.addEventListener("blur", hideTip);
+}
+
+// legend
+document.getElementById("legend").innerHTML = CATS.map(([k, l]) =>
+  `<span><i class="sw" style="background:var(--c-${k})"></i>${l}</span>`).join("");
+
+// bars
+const rows = [...HOSTS, "unique"];
+const max = Math.max(...rows.map(h => CATS.reduce((s, [k]) => s + DATA.bars[h][k].length, 0)));
+const scale = Math.ceil(max / 10) * 10;
+const bars = document.getElementById("bars");
+rows.forEach(h => {
+  if (h === "unique") bars.insertAdjacentHTML("beforeend", `<div class="sep"></div>`);
+  const total = CATS.reduce((s, [k]) => s + DATA.bars[h][k].length, 0);
+  const name = h === "unique" ? "all 8" : h;
+  bars.insertAdjacentHTML("beforeend", `<div class="host">${name}<small>${ROLE[h] || ""}</small></div><div class="track" data-h="${h}"></div>`);
+  const track = bars.lastElementChild;
+  CATS.forEach(([k]) => {
+    const names = DATA.bars[h][k];
+    if (!names.length) return;
+    const seg = document.createElement("div");
+    seg.className = "seg";
+    seg.style.width = `calc(${(names.length / scale) * 100}% - 2px)`;
+    seg.style.background = `var(--c-${k})`;
+    seg.setAttribute("aria-label", `${name}: ${LABEL[k]}, ${names.length} builds`);
+    bindTip(seg, `<b>${esc(name)} · ${esc(LABEL[k])} · ${names.length}</b><ul>${counted(names).map(n => `<li>${esc(n)}</li>`).join("")}</ul>`);
+    track.appendChild(seg);
+  });
+  track.insertAdjacentHTML("beforeend", `<span class="total">${total}</span>`);
+});
+const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => `<span style="left:calc(${f * 100}% )">${Math.round(f * scale)}</span>`).join("");
+bars.insertAdjacentHTML("beforeend", `<div></div><div class="axis">${ticks}</div>`);
+
+// bar table view
+document.getElementById("barTable").innerHTML =
+  `<tr><th>Host</th>${CATS.map(([k, l]) => `<th class="num">${l}</th>`).join("")}<th class="num">Total</th></tr>` +
+  rows.map(h => {
+    const c = CATS.map(([k]) => DATA.bars[h][k].length);
+    return `<tr><td>${h === "unique" ? "unique across all 8" : h}</td>${c.map(n => `<td class="num">${n}</td>`).join("")}<td class="num"><b>${c.reduce((a, b) => a + b, 0)}</b></td></tr>`;
+  }).join("");
+
+// matrix
+const heavy = t => /Rust|C\+\+|HIP|C\/C\+\+/.test(t);
+let html = `<tr><th>Source</th>${HOSTS.map(h => `<th class="h">${h}</th>`).join("")}<th>Toolchain</th></tr>`;
+CATS.forEach(([k, l]) => {
+  const items = DATA.items.filter(i => i.group === k);
+  if (!items.length) return;
+  html += `<tr class="grp"><td colspan="${HOSTS.length + 2}"><i class="sw" style="background:var(--c-${k})"></i>${l}</td></tr>`;
+  items.forEach((it, idx) => {
+    html += `<tr><td>${esc(it.label)}<span class="where">${esc(it.where)}</span></td>`;
+    HOSTS.forEach(h => {
+      const c = it.cells[h];
+      if (!c) html += `<td class="cell"></td>`;
+      else if (c.free) html += `<td class="cell"><span class="free">${it.tools === "unpack only" ? "trivial" : "cached"}</span></td>`;
+      else html += `<td class="cell"><span class="pill${heavy(it.tools) ? " big" : ""}" data-i="${k}:${idx}:${h}">${c.n}</span></td>`;
+    });
+    html += `<td class="tools">${esc(it.tools)}</td></tr>`;
+  });
+});
+const mt = document.getElementById("matrixTable");
+mt.innerHTML = html;
+mt.querySelectorAll(".pill").forEach(p => {
+  const [k, idx, h] = p.dataset.i.split(":");
+  const it = DATA.items.filter(i => i.group === k)[+idx];
+  bindTip(p, `<b>${esc(it.label)} on ${esc(h)} · ${it.cells[h].n}</b><ul>${counted(it.cells[h].names).map(n => `<li>${esc(n)}</li>`).join("")}</ul>`);
+});
+</script>
+</body>
+</html>

@@ -59,10 +59,14 @@
     ...
   }@attrs:
   let
+    # Workarounds for upstream breakage, one overlay per nixpkgs (see fixes.nix)
+    fixes = import ./fixes.nix;
+    fixesModule = { nixpkgs.overlays = [ fixes.nixpkgs ]; };
     specialArgs = attrs // {
       nixpkgs-master = import attrs.nixpkgs-master {
         system = "x86_64-linux";
         config.allowUnfree = true;
+        overlays = [ fixes.nixpkgs-master ];
       };
     };
     # Every machines/<host>.nix is a host. See nix/README.md for what each is.
@@ -92,6 +96,7 @@
       inherit specialArgs;
       modules = [
         (hardwareConfig host)
+        fixesModule
         ./configuration.nix
         ./includes/defaults.nix
         ./includes/carl.nix
@@ -104,7 +109,7 @@
     mkIso = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
       inherit specialArgs;
-      modules = [ ./iso.nix ];
+      modules = [ fixesModule ./iso.nix ];
     };
     # A live ISO that wipes <host>'s disk with its disko layout and installs
     # its prebuilt system offline. See docs/rise-of-phx. Built --impure by
@@ -113,7 +118,7 @@
     mkInstaller = host: nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
       specialArgs = specialArgs // { target = self.nixosConfigurations.${host}; };
-      modules = [ ./installer.nix ];
+      modules = [ fixesModule ./installer.nix ];
     };
   in
   {

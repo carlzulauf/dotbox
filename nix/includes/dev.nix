@@ -7,13 +7,7 @@
     libreoffice
     acli
 
-    # nixpkgs puts gtk2 (marked broken ahead of its removal) in Horizon's FHS
-    #  env, but the client only links GTK3, so leave it out
-    (omnissa-horizon-client.override {
-      buildFHSEnv = args: buildFHSEnv (args // {
-        targetPkgs = p: builtins.filter (d: (d.pname or "") != "gtk+") (args.targetPkgs p);
-      });
-    })
+    omnissa-horizon-client # gtk2 fix in fixes.nix
   ];
 
   networking.firewall.allowedTCPPorts = [

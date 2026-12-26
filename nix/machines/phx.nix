@@ -31,12 +31,6 @@
     enable = true;
     user = "carl";
     adjustor.enable = true;
-    # Upstream's pyproject names the project "hhd", so nixpkgs' new python
-    # metadata check can't find "handheld-daemon" and fails the build. Remove
-    # once nixpkgs fixes it
-    package = pkgs.handheld-daemon.overridePythonAttrs {
-      dontCheckPythonMetadata = true;
-    };
   };
   services.power-profiles-daemon.enable = false;
   services.tlp.enable = false;
