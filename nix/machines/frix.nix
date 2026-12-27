@@ -117,6 +117,7 @@ in
     discord wavemon prismlauncher
     nvtopPackages.amd
     signal-cli
+    xemu # Xbox emulator (Fuzion Frenzy)
   ];
 
   # lsblk --output NAME,SIZE,TYPE,MOUNTPOINTS,UUID

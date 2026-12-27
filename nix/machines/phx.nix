@@ -101,7 +101,10 @@
     }
   ];
 
-  environment.systemPackages = with pkgs; [ wavemon ];
+  environment.systemPackages = with pkgs; [
+    wavemon
+    xemu # Xbox emulator (Fuzion Frenzy; see ~/ROMs/xbox and ~/.local/share/xemu)
+  ];
 
   # Make the lid just lock, not suspend. I'll have to enter suspend manually.
   # services.logind.settings.Login.HandleLidSwitch = "lock";
