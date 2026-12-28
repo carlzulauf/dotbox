@@ -94,6 +94,7 @@ in
 
   # Default is for 512MB /boot, but this one is 1GB
   boot.loader.systemd-boot.configurationLimit = 10;
+  boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
 
   imports =
     [
