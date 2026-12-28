@@ -160,6 +160,45 @@
     };
   };
 
+  services.searx = {
+    enable = true;
+    environmentFile = "/var/lib/searx-secret/env";
+    settings = {
+      # They need Tor, and only log that they couldn't load
+      use_default_settings.engines.remove = [ "ahmia" "torch" ];
+      general.instance_name = "nax";
+      server = {
+        bind_address = "0.0.0.0";
+        port = 8888;
+        secret_key = "$SEARX_SECRET_KEY"; # from environmentFile, by envsubst
+        limiter = false;
+        public_instance = false;
+      };
+      search.formats = [ "html" "json" ];
+    };
+  };
+
+  systemd.services.searx-secret = {
+    description = "Generate SearXNG's secret key";
+    wantedBy = [ "multi-user.target" ];
+    unitConfig.ConditionPathExists = "!/var/lib/searx-secret/env";
+    path = [ pkgs.openssl ];
+    serviceConfig = {
+      Type = "oneshot";
+      StateDirectory = "searx-secret";
+      StateDirectoryMode = "0700";
+    };
+    script = ''
+      umask 077
+      echo "SEARX_SECRET_KEY=$(openssl rand -hex 32)" > /var/lib/searx-secret/env.tmp
+      mv /var/lib/searx-secret/env.tmp /var/lib/searx-secret/env
+    '';
+  };
+  systemd.services.searx-init = {
+    requires = [ "searx-secret.service" ];
+    after = [ "searx-secret.service" ];
+  };
+
   services.jellyfin =
     let
       configBaseDir = "/home/carl/.local/share/jellyfin";
