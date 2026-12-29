@@ -73,18 +73,41 @@ in
   #
   # Port negotiation is off so a taken port is an error, not a silent move
   # to some other port.
+  #
+  # RDP is switched on through gsettings, not `grdctl rdp enable`: grdctl
+  # (and the toggle in GNOME Settings) also runs `systemctl --user enable`,
+  # which links the unit from the package's store path into
+  # ~/.config/systemd/user. Those links override the NixOS unit, and once
+  # the weekly GC removes that package version the unit is "not found" and
+  # the daemon never starts. Any such links left over are removed here, with
+  # a reload so systemd stops using them before the daemon starts.
   systemd.user.services.gnome-remote-desktop-setup = {
     description = "Configure GNOME Remote Desktop to share the live session";
     wantedBy = [ "gnome-session.target" ];
     before = [ "gnome-remote-desktop.service" ];
     unitConfig.ConditionPathExists = "%h/.config/remote-desktop/rdp-password";
-    path = [ pkgs.openssl pkgs.gnome-remote-desktop pkgs.libsecret ];
+    path = [ pkgs.openssl pkgs.gnome-remote-desktop pkgs.libsecret pkgs.glib pkgs.systemd ];
+    environment.GSETTINGS_SCHEMA_DIR = pkgs.glib.getSchemaPath pkgs.gnome-remote-desktop;
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
     };
     # Self-signed is fine: RDP clients pin the fingerprint on first connect.
     script = ''
+      units="''${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+      stale=0
+      for link in "$units/gnome-remote-desktop.service" \
+                  "$units/gnome-session.target.wants/gnome-remote-desktop.service"; do
+        if [ -L "$link" ]; then
+          rm -f "$link"
+          stale=1
+        fi
+      done
+      rmdir --ignore-fail-on-non-empty "$units/gnome-session.target.wants" 2>/dev/null || true
+      if [ "$stale" = 1 ]; then
+        systemctl --user daemon-reload
+      fi
+
       certs="$HOME/.local/share/gnome-remote-desktop/certificates"
       if [ ! -s "$certs/rdp-tls.key" ] || [ ! -s "$certs/rdp-tls.crt" ]; then
         mkdir -p "$certs"
@@ -111,7 +134,7 @@ in
         "$(gvariant_string "$(< "$HOME/.config/remote-desktop/rdp-password")")" |
         secret-tool store --collection=/org/freedesktop/secrets/collection/session \
           --label="GNOME Remote Desktop RDP credentials" xdg:schema "$schema"
-      grdctl rdp enable
+      gsettings set org.gnome.desktop.remote-desktop.rdp enable true
     '';
   };
 }
