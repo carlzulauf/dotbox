@@ -188,11 +188,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798589425,
-        "narHash": "sha256-aG5qHrKi8k+GJNYMYwR9TGTjCv0xYsftZXQ92AHqmk0=",
+        "lastModified": 1798646169,
+        "narHash": "sha256-2ylJ3SjAjtlzV0ngJj+KEnTYXvU0P+5SB4mMsKqpruw=",
         "owner": "carlzulauf",
         "repo": "overbee",
-        "rev": "56455aaf31e507e56880280759f22fbdb74aecff",
+        "rev": "46ce4ad14d00121bc86d65a2ff2fa9ce54d9fd52",
         "type": "github"
       },
       "original": {
