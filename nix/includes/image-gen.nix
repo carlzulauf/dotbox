@@ -114,6 +114,12 @@ in
       models = lib.unique (lib.concatMap (m: [ m.diffusion m.encoder m.vae ]) (lib.attrValues enabled));
     };
 
+    # torch always loads rocprofiler-sdk, which uses up the process's KFD events
+    # and leaves a ROCm thread polling at 100% CPU while idle. Turning it off only
+    # costs GPU profiling. Drop once nixpkgs' ROCm has the fix:
+    # https://github.com/ROCm/rocm-systems/pull/13179
+    systemd.services.comfyui.environment.ROCPROFILER_REGISTER_ENABLED = "0";
+
     environment.systemPackages = [ cfg.sdPackage ] ++ lib.mapAttrsToList sdCommand enabled;
   };
 }
