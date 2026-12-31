@@ -11,6 +11,7 @@
 
       ../includes/ai.nix
       ../includes/ai-desktop.nix
+      ../includes/image-gen.nix # with just its default model, FLUX.2 klein 4B
       ../includes/gui.nix
       ../includes/gnome.nix
       ../includes/gaming.nix

@@ -106,6 +106,7 @@ in
       ../includes/ai.nix
       ../includes/gui.nix
       ../includes/ai-desktop.nix
+      ../includes/image-gen.nix
       ../includes/gnome.nix
       # ../includes/gnome-cosmic.nix
       ../includes/dev.nix
@@ -176,6 +177,18 @@ in
     # The giant 8060S is technically an iGPU, and, yes, Ollama should use it
     environmentVariables.OLLAMA_IGPU_ENABLE = "1";
     environmentVariables.OLLAMA_CONTEXT_LENGTH = "1048576";
+  };
+
+  # The image generation server. Like ollama, it listens on every interface
+  # with the firewall closed: reachable over the tailnet, not from the LAN.
+  services.comfyui.listen = [ "0.0.0.0" ];
+  dotbox.imageGen = {
+    models = [ "klein" "z-image" "qwen" "mage" ];
+    # At 1024x1024 ROCm took 11s on klein, 29s on qwen and 6s on mage, against
+    # Vulkan's 26s, 84s and 10s. z-image went the other way: 97s to 63s.
+    # (ComfyUI, once a model is loaded: 7s, 19s, 3s, and 17s for z-image.)
+    sdPackage = pkgs.stable-diffusion-cpp-rocm;
+    sdPackageFor.z-image = pkgs.stable-diffusion-cpp-vulkan;
   };
 
   # The 8060S has no VRAM of its own beyond the UMA carve-out: ollama's models

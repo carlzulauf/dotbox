@@ -15,6 +15,7 @@ This repository manages infrastructure for multiple NixOS systems (desktops, lap
     *   `defaults.nix`: Global settings (fish shell, network-manager, nix-ld, tailscale, openssh).
     *   `carl.nix`: User account setup and service credentials (Syncthing, etc.).
     *   `dev.nix`, `gui.nix`, `gnome.nix`, `ai.nix`, `gaming.nix`, `steam.nix`, `tv.nix`: Feature sets for different usage profiles.
+    *   `image-gen.nix` (imported by frix and phx): ComfyUI (port 8188) and stable-diffusion.cpp, sharing models pinned in the Nix store. `dotbox.imageGen.models` picks them, and each also gets an `sd-<model>` command.
     *   `remote-desktop-gnome.nix` (imported by `gnome.nix`) and `remote-desktop-plasma.nix` (imported by khoa): RDP over the tailnet on the standard port, 3389, sharing the logged-in live session only.
     *   `power-forensics.nix` (imported by phx): A flight recorder for sudden shutdowns. `powerlog` samples battery, power and thermals every second to `/var/log/powerlog`, fsyncing each line, and writes a postmortem of the previous boot at each boot (`journalctl -t powerlog-postmortem`). Also sets journald to sync every second and enables rasdaemon, plus panic-on-lockup so freezes leave a pstore record.
     *   `niri-dms.nix`: Standalone niri desktop riced with DankMaterialShell (bar, launcher, notifications, lock, theming) and its greetd greeter. Used by nirvm.
@@ -36,7 +37,7 @@ The `flake.nix` defines a system for each file in `machines/`:
 | Host | Description | Key Config Notes |
 | :--- | :--- | :--- |
 | **generic** | Base host for initial installs | No hardware-specific config. |
-| **frix** | Framework Desktop (AMD Ryzen 9) | Ollama, switchable ROCm/Vulkan backends, with GTT widened to 124 GiB; GNOME + COSMIC. |
+| **frix** | Framework Desktop (AMD Ryzen 9) | Ollama, switchable ROCm/Vulkan backends, with GTT widened to 124 GiB; ComfyUI for the tailnet (port 8188); GNOME + COSMIC. |
 | **enix** | HP Envy Laptop | |
 | **khoa** | Torrent Station | |
 | **nax** | NAS & Remote Builder | Used as a build host for faster derivation evaluation on larger machines, and serves its store as a binary cache to the rest. The one open-webui (port 4141). |
