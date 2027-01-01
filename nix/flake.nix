@@ -24,7 +24,7 @@
     puma-dev.inputs.flake-utils.follows = "flake-utils";
 
     # Voxtype: local speech-to-text dictation (see includes/dictation.nix).
-    #  nixpkgs packages it too, but without the ONNX engines (Cohere, Parakeet)
+    #  Upstream's flake, since it gets new releases before nixpkgs does
     voxtype.url = "github:peteonrails/voxtype";
     voxtype.inputs.nixpkgs.follows = "nixpkgs";
     voxtype.inputs.flake-utils.follows = "flake-utils";

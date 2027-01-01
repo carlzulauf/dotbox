@@ -13,7 +13,7 @@
     ../includes/gaming.nix
     ../includes/gnome.nix
     ../includes/printing.nix
-    ../includes/dictation.nix # Parakeet on the CPU
+    ../includes/dictation.nix # Parakeet
   ];
 
   # The webcam (ov02c10 behind the Intel CVS) needs 7.4's "media: i2c: cvs:

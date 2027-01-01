@@ -31,44 +31,19 @@ let
   # would silently replace everything configured here.
   configPath = "/etc/voxtype/config.toml";
 
-  # CPU build with every ONNX engine (Cohere, Parakeet, ...) plus Whisper.
-  onnxUnwrapped = voxtype.packages.${system}.voxtype-onnx-unwrapped.overrideAttrs (old: {
-    # nixpkgs' cargo-setup-hook now has onig_sys and libsqlite3-sys use system
-    #  libraries, which voxtype's flake doesn't declare
-    buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.oniguruma pkgs.sqlite ];
-    # The check phase recompiles voxtype and much of its dependency tree with
-    #  the test-only dependencies' features (fat LTO, one codegen unit), about
-    #  doubling the build time, and a few of its tests are timing-sensitive
+  # Since 2.0 one binary runs every engine natively (no ONNX Runtime), on the
+  # GPU when it finds a Vulkan device and on the CPU otherwise.
+  unwrapped = voxtype.packages.${system}.voxtype-unwrapped.overrideAttrs {
+    # The check phase compiles voxtype and its dependency tree a second time,
+    #  and a few of its tests are timing-sensitive
     doCheck = false;
-  });
+  };
 
-  # Upstream ships Whisper-on-Vulkan and the ONNX engines as separate builds;
-  # the cargo features combine fine, so one binary gets both. Only Whisper
-  # uses the GPU, the ONNX engines stay on the CPU.
-  vulkanFeatures = onnxUnwrapped.cargoBuildFeatures ++ [ "gpu-vulkan" ];
-  vulkanUnwrapped = onnxUnwrapped.overrideAttrs (old: {
-    pname = "voxtype-onnx-vulkan";
-    cargoBuildFeatures = vulkanFeatures;
-    cargoCheckFeatures = vulkanFeatures;
-    nativeBuildInputs = old.nativeBuildInputs ++ (with pkgs; [
-      shaderc vulkan-headers vulkan-loader
-    ]);
-    buildInputs = old.buildInputs ++ (with pkgs; [ vulkan-headers vulkan-loader ]);
-    preBuild = old.preBuild + ''
-      export VULKAN_SDK="${pkgs.vulkan-loader}"
-      export Vulkan_INCLUDE_DIR="${pkgs.vulkan-headers}/include"
-      export Vulkan_LIBRARY="${pkgs.vulkan-loader}/lib/libvulkan.so"
-    '';
-  });
-
-  unwrapped = if cfg.vulkan then vulkanUnwrapped else onnxUnwrapped;
-
-  # Same runtime environment as upstream's wrapped ONNX packages, plus the
-  # pinned config path. onnxruntime is the one the build linked against
-  # (voxtype's nixpkgs follows ours). The user services' PATH has little more
-  # than coreutils, so it also gets curl (model downloads) and which (output
-  # drivers are only used when `which <driver>` finds them). Meeting mode
-  # shells out to pipewire (pw-dump, pw-link, pw-play, and the echo
+  # Same runtime environment as upstream's wrapped package, plus the pinned
+  # config path. vulkan-loader is dlopened. The user services' PATH has little
+  # more than coreutils, so it also gets curl (model downloads) and which
+  # (output drivers are only used when `which <driver>` finds them). Meeting
+  # mode shells out to pipewire (pw-dump, pw-link, pw-play, and the echo
   # canceller), pactl and parec (loopback capture), and ffmpeg (retained
   # audio, playback); like upstream's wrapper, those go last so a system copy
   # matching the running sound server wins.
@@ -85,8 +60,7 @@ let
         --suffix PATH : ${lib.makeBinPath (with pkgs; [
           pipewire pulseaudio ffmpeg-headless xdg-utils
         ])} \
-        --set ORT_DYLIB_PATH "${pkgs.onnxruntime}/lib/libonnxruntime.so" \
-        --prefix LD_LIBRARY_PATH : "${pkgs.onnxruntime}/lib"
+        --suffix LD_LIBRARY_PATH : "${pkgs.vulkan-loader}/lib"
     '';
     inherit (unwrapped) meta;
   };
@@ -108,7 +82,7 @@ let
     # Drop recordings with no speech in them. Without this a silent recording
     # turns into invented text (Cohere made "Şivčićićićí" of 13s of room
     # noise) typed into whatever has focus. Silero rather than the energy
-    # detector the ONNX engines get by default.
+    # detector the other engines get by default.
     vad = {
       enabled = true;
       backend = "whisper";
@@ -174,8 +148,8 @@ in
   options.dotbox.dictation = with lib; {
     models = mkOption {
       type = types.attrsOf types.str;
-      default = { parakeet = "parakeet-tdt-0.6b-v2"; };
-      example = { cohere = "cohere-transcribe-q4f16"; whisper = "large-v3-turbo"; };
+      default = { parakeet = "parakeet-ultra-Q8_0.gguf"; };
+      example = { cohere = "cohere-transcribe-03-2026-Q4_K_M.gguf"; whisper = "large-v3-turbo"; };
       description = ''
         Model for each engine to keep available, as engine = model. Each is
         downloaded at login and written to its engine's config section.
@@ -191,7 +165,6 @@ in
       default = null;
       description = "Engine for the alternate shortcut; must be one of models.";
     };
-    vulkan = mkEnableOption "Whisper on the GPU through Vulkan (ONNX engines stay on the CPU)";
     shortcut = mkOption {
       type = types.str;
       default = "<Super>q";

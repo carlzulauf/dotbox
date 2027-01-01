@@ -26,7 +26,7 @@
       ../includes/gui.nix
       ../includes/ai-desktop.nix
       ../includes/printing.nix
-      ../includes/dictation.nix # Parakeet on the CPU
+      ../includes/dictation.nix # Parakeet
       ../includes/gnome.nix
       # ../includes/gnome-cosmic.nix
       # not much of a gaming device, but will be used to stream games.

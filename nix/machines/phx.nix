@@ -72,12 +72,10 @@
 
   zramSwap.enable = true;
 
-  # Super+Q: Parakeet on the CPU (fine even on enix's 5800U).
-  # Super+Shift+Q: Whisper on the 780M through Vulkan.
+  # Super+Q: Parakeet. Super+Shift+Q: Whisper. Both use the 780M through Vulkan.
   dotbox.dictation = {
-    vulkan = true;
     models = {
-      parakeet = "parakeet-tdt-0.6b-v2";
+      parakeet = "parakeet-ultra-Q8_0.gguf";
       whisper = "large-v3-turbo";
     };
     engine = "parakeet";

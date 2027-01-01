@@ -11,9 +11,6 @@
 # handheld-daemon, gnustep-base, Horizon's gtk2, herdr-desktop's zstd) builds
 # as shipped there, and comes from cache.nixos.org.
 #
-# Not here, because they patch a package another flake builds:
-#  - includes/dictation.nix: voxtype's missing oniguruma/sqlite inputs
-#
 # Customizations (vscode extensions, steam -pipewire, ollama ROCm/Vulkan, ...)
 # stay with the include that wants them. This file is only for things that
 # don't build or don't work as shipped.

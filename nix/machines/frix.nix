@@ -160,12 +160,11 @@ in
     user = "carl";
   };
 
-  # Super+Q dictates with Cohere Transcribe (CPU), Super+Shift+Q with Whisper
-  # large-v3-turbo (GPU). Swap engine and alternateEngine to swap the keys.
+  # Super+Q dictates with Cohere Transcribe, Super+Shift+Q with Whisper
+  # large-v3-turbo, both on the GPU. Swap engine and alternateEngine to swap the keys.
   dotbox.dictation = {
-    vulkan = true;
     models = {
-      cohere = "cohere-transcribe-q4f16";
+      cohere = "cohere-transcribe-03-2026-Q4_K_M.gguf";
       whisper = "large-v3-turbo";
     };
     engine = "cohere";
