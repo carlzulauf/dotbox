@@ -90,6 +90,11 @@
 
   programs.gnome-terminal.enable = true;
 
+  # libvirtd pulls in machined, which is ordered after its socket but doesn't
+  # ask for it. When a switch restarts them, machined can win the race, and then
+  # its socket refuses to start and fails the switch.
+  systemd.services.systemd-machined.wants = [ "systemd-machined.socket" ];
+
   virtualisation.libvirtd = {
     enable = true;
     qemu = {
