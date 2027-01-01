@@ -205,6 +205,16 @@ class Sensors:
         return r
 
 
+def memory_config():
+    """RAM speed and dedicated VRAM: BIOS settings that a power cut can reset."""
+    dmi = sh("dmidecode", "-t", "memory")
+    speeds = sorted(set(re.findall(r"Configured Memory Speed: (\d+ \S+)", dmi)))
+    vram = [num(p, 1024 * 1024, 0) for p in sorted(glob.glob(
+        "/sys/class/drm/card*/device/mem_info_vram_total"))]
+    return (f"RAM {', '.join(speeds) or 'unknown'}; "
+            f"VRAM {', '.join(f'{v} MB' for v in vram) or 'unknown'}")
+
+
 def prune():
     logs = sorted(glob.glob(os.path.join(LOG_DIR, "*.csv")),
                   key=os.path.getmtime, reverse=True)
@@ -217,6 +227,8 @@ def prune():
 
 
 def run():
+    # flushed: stdout is a pipe to the journal, and a power cut loses the buffer
+    print(f"memory config: {memory_config()}", flush=True)
     os.makedirs(LOG_DIR, exist_ok=True)
     prune()
     path = os.path.join(LOG_DIR, boot_id() + ".csv")
@@ -445,6 +457,11 @@ def postmortem():
                          "so the battery cut out or was disconnected")
     else:
         lines.append("RTC at boot: no rtc_cmos message found")
+
+    logged = re.findall(r"^memory config: (.+)$", sh(
+        "journalctl", "-b", prev_id, "-u", "powerlog", "-o", "cat", "--no-pager"), re.M)
+    lines.append(f"memory config, previous boot: {logged[-1] if logged else 'not logged'}")
+    lines.append(f"memory config, this boot: {memory_config()}")
 
     lines.append("")
     log = os.path.join(LOG_DIR, prev_id + ".csv")
