@@ -2,15 +2,15 @@
 #
 # Since llama.cpp b13494 its Vulkan backend builds shaderc from source,
 # downloading it with FetchContent, which fails in the sandbox ("Could not
-# resolve host: codeload.github.com"). nixpkgs' 0.40.25 bump doesn't handle
-# that yet. Fetch the sources listed in ggml-vulkan/cmake/shaderc/sources.json
+# resolve host: codeload.github.com"). nixpkgs' ollama (0.40.26) doesn't
+# handle that yet. Fetch the sources listed in ggml-vulkan/cmake/shaderc/sources.json
 # (same hashes) and point sources.json at them. Drop this once nixpkgs builds
 # ollama-vulkan on its own.
 { lib, ollama-vulkan, fetchurl, writeText, python3 }:
 
 let
-  # The sources below are b13494's; a llama.cpp bump needs them refreshed.
-  llamaCppVersion = "b13494";
+  # The sources below are b13665's; a llama.cpp bump needs them refreshed.
+  llamaCppVersion = "b13665";
 
   shadercSources = lib.mapAttrs (_: source: source // {
     url = "file://${fetchurl source}";

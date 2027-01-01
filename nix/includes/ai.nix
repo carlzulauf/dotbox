@@ -11,16 +11,14 @@
   # from the LAN. ollama has no authentication. nax's open-webui (machines/
   # nax.nix) is the one web UI, and can reach every host's ollama this way.
   #
-  # The stable release's ollama-vulkan, from cache.nixos.org. Newer ollama
-  # builds from nixos-unstable with ../pkgs/ollama-vulkan, which works around
-  # its Vulkan build fetching shaderc's sources in the sandbox (nixos-unstable's
-  # own ollama-vulkan still fails that way as of 2026-12-26, and so isn't
-  # cached). To switch back to it, compiled locally:
-  #
-  #   package = lib.mkDefault (pkgs-unstable.callPackage ../pkgs/ollama-vulkan { });
+  # From nixos-unstable, as new models need newer ollama than the stable release
+  # has (qwen4 needs 0.40.21). Built through ../pkgs/ollama-vulkan, as
+  # nixos-unstable's own ollama-vulkan doesn't build, and so isn't cached by
+  # cache.nixos.org: each bump compiles locally, or comes from nax's cache
+  # (binary-cache.nix) if it was built there.
   services.ollama = {
     enable = lib.mkDefault true;
     host = lib.mkDefault "0.0.0.0";
-    package = lib.mkDefault pkgs.ollama-vulkan;
+    package = lib.mkDefault (pkgs-unstable.callPackage ../pkgs/ollama-vulkan { });
   };
 }

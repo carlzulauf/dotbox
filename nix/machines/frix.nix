@@ -1,12 +1,12 @@
 { config, pkgs, lib, nixos-hardware, pkgs-unstable, ... }:
 let
-  # Both cached: nixos-unstable's ollama-rocm (newer), and the stable
-  # release's ollama-vulkan (see includes/ai.nix for the unstable one, which
-  # builds locally through ../pkgs/ollama-vulkan). ollama-rocm is built for
-  # nixpkgs' default ROCm GPU targets, which include the 8060S's gfx1151; one
-  # scoped to gfx1151 alone isn't cached, so all of ROCm would compile here.
+  # Both from nixos-unstable. ollama-rocm is cached; ollama-vulkan isn't, and
+  # builds through ../pkgs/ollama-vulkan (see includes/ai.nix). ollama-rocm is
+  # built for nixpkgs' default ROCm GPU targets, which include the 8060S's
+  # gfx1151; one scoped to gfx1151 alone isn't cached, so all of ROCm would
+  # compile here.
   ollamaRocm = pkgs-unstable.ollama-rocm;
-  ollamaVulkan = pkgs.ollama-vulkan;
+  ollamaVulkan = pkgs-unstable.callPackage ../pkgs/ollama-vulkan { };
 
   # ROCm prefilled 12-14% faster than vulkan on muse-glimmer-1.5:30b with
   # ollama 0.40.25 (8k/32k prompts); decode was even. Earlier benchmarks on
