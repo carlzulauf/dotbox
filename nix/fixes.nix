@@ -6,8 +6,8 @@
 # flake.nix applies `nixpkgs` to pkgs (the stable release) on every system,
 # and `nixpkgs-unstable` to the pkgs-unstable import that includes reach for.
 #
-# Empty since the move to 26.11 (2026-12-26): everything the unstable-era fixes
-# patched (python docs, hid-parser, pykeepass, chromadb, opentelemetry,
+# The move to 26.11 (2026-12-26) emptied this. Everything else the unstable-era
+# fixes patched (hid-parser, pykeepass, chromadb, opentelemetry,
 # handheld-daemon, gnustep-base, Horizon's gtk2, herdr-desktop's zstd) builds
 # as shipped there, and comes from cache.nixos.org.
 #
@@ -18,7 +18,24 @@
 # stay with the include that wants them. This file is only for things that
 # don't build or don't work as shipped.
 {
-  nixpkgs = final: prev: { };
+  nixpkgs = final: prev: {
+    # 2026-12-31, every host (also hit unstable on 2026-12-25): python3 is in
+    #  systemPackages and NixOS installs its passthru.doc
+    #  (documentation.doc.enable). sphinx opens conf.py's html_search_scorer
+    #  relative to the working directory, not Doc/, so the docs build can't
+    #  find tools/static/search_scorer.js. Build from Doc/. Only passthru
+    #  changes, so python3 itself keeps its cached hash
+    python314 = prev.python314.overrideAttrs (old: {
+      passthru = old.passthru // {
+        doc = old.passthru.doc.overrideAttrs {
+          sphinxRoot = ".";
+          postUnpack = ''sourceRoot="$sourceRoot/Doc"'';
+          # Doc/ has a Makefile; the sphinx hook does the install
+          dontInstall = true;
+        };
+      };
+    });
+  };
 
   nixpkgs-unstable = final: prev: { };
 }
