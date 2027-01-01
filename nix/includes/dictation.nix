@@ -202,21 +202,26 @@ in
     #
     # Models live in ~/.local/share/voxtype/models. Already-downloaded ones are
     # checked and skipped, so this is quick after the first login.
+    #
+    # A switch restarts this while NetworkManager is stopped, and waits for it
+    # to start. So it counts as started right away (exec, not oneshot) and
+    # retries by itself: neither a download nor its failure holds up or fails
+    # the switch. Voxtype loads a model that arrives late at the next recording.
     systemd.user.services.voxtype-models = {
       description = "Download Voxtype speech models";
       unitConfig.ConditionUser = user;
       serviceConfig = {
-        Type = "oneshot";
+        Type = "exec";
         RemainAfterExit = true;
-        # first login may come before the network does
-        Restart = "on-failure";
-        RestartSec = 60;
       };
-      script = lib.concatMapStringsSep "\n" (model:
-        "${voxtypeBin} setup --download --model ${model} --quiet --no-post-install"
-      ) (lib.attrValues cfg.models) + ''
-
-        ${voxtypeBin} setup vad
+      script = ''
+        download() {
+          ${lib.concatMapStrings (model: ''
+            ${voxtypeBin} setup --download --model ${model} --quiet --no-post-install &&
+          '') (lib.attrValues cfg.models)} ${voxtypeBin} setup vad
+        }
+        # the network may not be up yet
+        until download; do sleep 60; done
       '';
     };
 
