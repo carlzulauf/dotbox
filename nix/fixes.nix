@@ -32,6 +32,20 @@
         };
       };
     });
+
+    # 2027-01-01, every host: gnome-connections pegs a CPU core after an RDP
+    #  disconnect (upstream: gnome-connections#88, #203, both still open).
+    #  gtk-frdp's event pump (frdp-session.c update(), a GLib idle source)
+    #  spins at 100% once the RDP transport dies: it returns early while the
+    #  display widget is unmapped, and it ignores
+    #  freerdp_check_event_handles() failures instead of disconnecting. The
+    #  patch fixes both (the first hunk matches upstream gtk-frdp 08ed6c9c,
+    #  newer than the rev nixpkgs pins; the second matches what FreeRDP's own
+    #  clients do: a failed check means disconnect). Delete once nixpkgs pins
+    #  a gtk-frdp rev with the first fix and upstream fixes the second.
+    gtk-frdp = prev.gtk-frdp.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./gtk-frdp-rdp-disconnect.patch ];
+    });
   };
 
   nixpkgs-unstable = final: prev: { };
