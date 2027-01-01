@@ -8,7 +8,10 @@
 # defaults.nix). What it holds is whatever got built or copied there:
 #
 #   bin/install_nix --nax                  build on nax, as other hosts do
-#   nix copy --to ssh-ng://nax <path>      push something built elsewhere
+#   nix copy --no-check-sigs --to ssh-ng://nax <path>
+#                                          push something built elsewhere (local
+#                                          builds are unsigned, and nax refuses
+#                                          those without the flag)
 #
 # Its weekly `nh clean` garbage-collects whatever no generation of nax's own
 # refers to, so other machines' builds only stay until then.
