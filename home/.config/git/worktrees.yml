@@ -1,0 +1,44 @@
+# Per-project settings for git-worktree-start and git-worktree-stop.
+#
+# Most projects need none. Without any, start copies gitignored .env* files,
+# .envrc and config/ from the main checkout, allows direnv, gives a PORT in a
+# copied .env a free port, and runs what it finds a use for: bundle, npm, yarn,
+# pnpm or bun, db:prepare (if the database is a SQLite file in the worktree),
+# and the Tailwind, Sass, JS or CSS build. See what it would do with:
+#
+#   git worktree-start --dry-run some-branch
+#
+# An entry applies to the project whose directory has its name, or to those
+# that `match`: a name, a path or glob, a /regex/ on the path, or a list of
+# them. All the entries that match are merged, later ones winning.
+# worktrees.<hostname>.yml is read after this, if it's there.
+#
+#   defaults:                       # applies to every project
+#     path: "../worktrees/{project}/{branch}"   # relative to the main checkout
+#
+#   my_app:
+#     match: "~/projects/work/*"
+#     from: origin/develop          # where new branches start
+#     copy: [db/seeds.local.rb]     # more files to copy from the main checkout
+#     link: [config/master.key]     # files to symlink to the main checkout's
+#     skip: [.vscode/*]             # files to leave out
+#     env:                          # values to set, by (gitignored) file
+#       .env.development.local:
+#         PORT: "{port}"
+#     databases:                    # the same, but stop drops the databases
+#       .env.local:
+#         DATABASE_URL: "postgres://localhost/my_app_dev_{slug}"
+#     needs: 5432                   # port, or host:port, of the database server
+#     hint: "Start it with: pg-box" # shown if that isn't up
+#     setup:                        # replaces what's detected; `auto` is that
+#     - auto
+#     - run: bin/rails search:reindex
+#       needs: 9200                 # skipped for now if this isn't listening
+#       env: {RAILS_ENV: test}
+#     teardown: [bin/clean]         # run in the worktree before it's removed
+#     after_remove: [bin/prune]     # run in the main checkout afterwards
+#     hooks: true                   # let git's checkout hooks run
+#
+# {project} and {branch} can be used in all of these, and {slug} (the branch,
+# made unique and safe for a database name), {port}, {main} and {worktree} (the
+# checkouts' paths) in all but `path`.

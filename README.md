@@ -109,6 +109,26 @@ See `git-clean-local --help` for command line options.
 
 Can be treated as a git sub-command: `git clean-local`
 
+### `git-worktree-start` and `git-worktree-stop`
+
+Make a git worktree that's ready to work in, and clean up after it. Can be treated as git sub-commands.
+
+```
+git worktree-start feature/new-thing   # makes ../worktrees/<project>/feature/new-thing
+git worktree-start --pr 123            # a pull request's branch
+git worktree-stop feature/new-thing    # or, from inside it, just: git worktree-stop
+```
+
+`git-worktree-start` checks out the local or remote branch, or starts a new one from the remote's primary branch. Then it copies gitignored config and keys from the main checkout, allows direnv, picks a free port, and installs and builds what it finds: gems, packages, databases and CSS. Run it again to finish a setup that failed or timed out. Only the worktree's path goes to stdout, so `cd "$(git worktree-start x)"` works.
+
+It won't migrate a database that's shared with the main checkout, or set up a branch that changes `.envrc` (or a fork's PR) until you pass `--allow`.
+
+`git-worktree-stop` removes the worktree and its databases, and deletes the local branch if it's been merged, including by squash or rebase. It refuses to discard uncommitted changes, and keeps unmerged branches.
+
+Both take `--dry-run`, and `-C DIR` to run from elsewhere. Most projects need no configuration. The rest go in `~/.config/git/worktrees.yml`; see the [included config](home/.config/git/worktrees.yml) for what can be set. A `git-wt-sync` manifest is followed too.
+
+The tests are in `test/git_worktrees_test.rb`, and need only ruby and git.
+
 ### `git-pullf`
 
 Shortcut to force pull from the current tracking branch.

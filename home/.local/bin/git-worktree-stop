@@ -1,0 +1,266 @@
+#!/usr/bin/env ruby
+
+# git worktree-stop
+# -----------------
+# Remove a worktree and what came with it: the directory, its databases, and
+# its local branch if that's been merged.
+#
+#     git worktree-stop my-feature     # by branch
+#     git worktree-stop                # the worktree you're in
+#     git worktree-stop ../portal-pr1  # by path, however it was made
+#
+# Never loses work by default: it stops if there are uncommitted changes, and
+# keeps a branch that isn't merged.
+#
+# More info: git-worktree-stop -h
+
+require_relative "../lib/git_worktrees"
+
+class WorktreeStop
+  include GitWorktrees
+
+  # Runs in the worktree's own app, so it works for any server the app can use.
+  # Each name has the worktree's slug in it. Rails adds -0, -1 or _0, _1 to them
+  # for parallel tests.
+  DROP_DATABASES = <<~'RUBY'
+    names = ENV.fetch("WORKTREE_DATABASES").split(",")
+    config = ActiveRecord::Base.configurations.configs_for(env_name: Rails.env).first.configuration_hash
+    postgres = config[:adapter].to_s.match?(/postg/)
+    server = config.except(:database, :url).merge(postgres ? { database: "postgres" } : {})
+    ActiveRecord::Base.establish_connection(server)
+    db = ActiveRecord::Base.connection
+    all = db.select_values(postgres ? "SELECT datname FROM pg_database" : "SHOW DATABASES")
+    mine = all.select { |name| names.include?(name.sub(/[-_]\d+\z/, "")) || names.include?(name) }
+    mine.each do |name|
+      db.execute("DROP DATABASE #{db.quote_table_name(name)}")
+      puts "dropped #{name}"
+    end
+  RUBY
+
+  def self.parse(argv)
+    options = { dir: Dir.pwd, teardown: true, branch: :if_merged }
+    parser = OptionParser.new do |o|
+      o.banner = <<~BANNER
+        Usage: git worktree-stop [options] [BRANCH | PATH]
+
+        Removes a worktree, by default the one you're in, and deletes its local
+        branch if that's been merged. Squash and rebase merges count. If it doesn't
+        look merged, fetches and checks the remote, then GitHub.
+
+      BANNER
+      o.on("-f", "--force", "Discard uncommitted changes, and carry on past failures") { options[:force] = true }
+      o.on("-D", "--delete-branch", "Delete the local branch even if it isn't merged") { options[:branch] = :delete }
+      o.on("-k", "--keep-branch", "Keep the local branch even if it's merged") { options[:branch] = :keep }
+      o.on("-C DIR", "Run as if started in DIR") { |dir| options[:dir] = File.expand_path(dir) }
+      o.on("--no-teardown", "Leave its databases, and skip teardown commands") { options[:teardown] = false }
+      o.on("-n", "--dry-run", "Show what would happen, change nothing") { options[:dry_run] = true }
+      o.on("-v", "--verbose", "Show teardown output as it runs") { options[:verbose] = true }
+      o.on("-h", "--help") { puts o; exit }
+    end
+    args = parser.parse(argv)
+    abort parser.help if args.size > 1
+
+    options.merge(target: args.first)
+  end
+
+  attr_reader :options, :repo, :config, :worktree, :checkout
+
+  def initialize(options)
+    @options = options
+    @repo = Repo.new(options[:dir])
+    @config = Config.new(repo)
+  end
+
+  def call
+    @worktree = find_worktree
+    @checkout = Checkout.new(repo, worktree.path, worktree.branch)
+    check_safe unless worktree.prunable
+    return dry_run if options[:dry_run]
+
+    Dir.chdir(repo.main) # this may be running from inside the worktree
+    tear_down if options[:teardown] && !worktree.prunable
+    remove
+    after_remove if options[:teardown]
+    delete_branch if worktree.branch
+  end
+
+  private
+
+  def say(message = "") = GitWorktrees.say(message)
+
+  def find_worktree
+    target = options[:target]
+    if target.nil?
+      return repo.current_worktree || raise(Error, "you're not in a linked worktree, so say which to remove\n#{known}")
+    end
+
+    path = File.expand_path(target, options[:dir])
+    path = File.realpath(path) if File.exist?(path)
+    found = repo.worktrees.find { |w| w.branch == target } || repo.worktrees.find { |w| w.path == path }
+    raise Error, "no worktree for #{target}\n#{known}" unless found
+    raise Error, "#{target} is the main checkout, which this never removes" if found.path == repo.main
+
+    found
+  end
+
+  def known
+    list = repo.linked_worktrees.map { |w| "  #{w.branch || '(detached)'}  #{w.path}" }
+    list.empty? ? "#{repo.name} has no linked worktrees" : "#{repo.name}'s worktrees:\n#{list.join("\n")}"
+  end
+
+  # -- checks ----------------------------------------------------------------
+
+  def check_safe
+    warn_about_processes
+    return if options[:force]
+
+    raise Error, "#{worktree.path} is locked; --force removes it anyway" if worktree.locked
+
+    changes = checkout.git.run!("status", "--porcelain").split("\n")
+    if changes.any?
+      shown = changes.first(15)
+      shown << "...and #{changes.size - 15} more" if changes.size > 15
+      raise Error, "#{worktree.path} has uncommitted changes:\n#{shown.join("\n")}\nCommit them, or discard them with --force"
+    end
+
+    return if worktree.branch || checkout.git.read("for-each-ref", "--contains", "HEAD", "--count=1")
+
+    raise Error, "#{worktree.path} is detached, with commits that are on no branch; --force discards them"
+  end
+
+  def warn_about_processes
+    inside = Dir.glob("/proc/[0-9]*/cwd").filter_map do |link|
+      cwd = File.readlink(link)
+      pid = link[/\d+/].to_i
+      pid if (cwd == worktree.path || cwd.start_with?("#{worktree.path}/")) && !ancestors.include?(pid)
+    rescue SystemCallError
+      nil
+    end
+    return if inside.empty?
+
+    say "warning: still running in this worktree:"
+    inside.each do |pid|
+      say "  #{pid}  #{File.read("/proc/#{pid}/cmdline").tr("\0", ' ').strip[0, 100]}"
+    rescue SystemCallError
+      nil
+    end
+  end
+
+  # this process, and the shell and so on that it was run from
+  def ancestors
+    @ancestors ||= begin
+      pids = [Process.pid]
+      while (parent = File.read("/proc/#{pids.last}/stat")[/\) \S (\d+)/, 1].to_i).positive?
+        pids << parent
+      end
+      pids
+    rescue SystemCallError
+      pids
+    end
+  end
+
+  # -- removal ---------------------------------------------------------------
+
+  def tear_down
+    runner = StepRunner.new(checkout, verbose: options[:verbose])
+    steps = Step.all(config["teardown"]) + [drop_databases_step].compact
+    return if steps.map { |step| runner.call(step) }.all?(:ok)
+    return say("warning: carrying on, so something may be left behind") if options[:force]
+
+    raise Error, "teardown didn't finish, so the worktree is still there.\n" \
+                 "Fix that and run this again, or --no-teardown or --force to remove it anyway"
+  end
+
+  # Only for a worktree that start set up, and only names made for it
+  def drop_databases_step
+    return if checkout.state["slug"].nil? || checkout.state["setup"].nil?
+
+    values = config["databases"].to_h.values.flat_map(&:values).select { |value| value.to_s.include?("{slug}") }
+    return if values.empty?
+
+    names = values.map { |value| checkout.expand(value)[%r{([^/?]+)(\?.*)?\z}, 1] }
+    Step.new(
+      "run" => "bin/rails runner #{Shellwords.escape(DROP_DATABASES)}", "label" => "drop #{names.join(', ')}",
+      "env" => { "RAILS_ENV" => "test", "WORKTREE_DATABASES" => names.join(",") },
+      "needs" => config["needs"], "hint" => config["hint"]
+    )
+  end
+
+  def remove
+    repo.lock do
+      if worktree.prunable
+        repo.git.run!("worktree", "prune")
+      else
+        # twice, as once isn't enough for a locked worktree
+        force = options[:force] ? %w[--force --force] : []
+        repo.git.run!("worktree", "remove", *force, worktree.path)
+      end
+    end
+    remove_empty_parents
+    say "Removed #{worktree.path}"
+  end
+
+  # feature/x leaves an empty feature/, and maybe an empty <project>/
+  def remove_empty_parents
+    template = config["path"].split(/\{(?:project|branch)\}/).first
+    root = File.expand_path(template, repo.main)
+    dir = File.dirname(worktree.path)
+    while dir.start_with?("#{root}/") && Dir.exist?(dir) && Dir.empty?(dir)
+      Dir.rmdir(dir)
+      dir = File.dirname(dir)
+    end
+  end
+
+  # These run in the main checkout, as the worktree is gone
+  def after_remove
+    runner = StepRunner.new(checkout, dir: repo.main, log: File::NULL, verbose: options[:verbose])
+    Step.all(config["after_remove"]).each { |step| runner.call(step) }
+  end
+
+  # -- the branch ------------------------------------------------------------
+
+  def delete_branch
+    branch = worktree.branch
+    return unless repo.branch?(branch)
+    return say("Kept the branch #{branch}") if options[:branch] == :keep
+    return say("Kept #{branch}, as it's the primary branch") if branch == repo.primary_branch
+
+    reason = options[:branch] == :delete ? "as asked" : merged_reason(branch)
+    return say("Kept the branch #{branch}: #{why_kept(branch)}") unless reason
+
+    commit = repo.git.read("rev-parse", "--short", "refs/heads/#{branch}")
+    repo.git.run!("branch", "--quiet", "-D", branch)
+    say "Deleted the branch #{branch}, which was #{commit} (#{reason})"
+  end
+
+  # Only asks the remote if it doesn't look merged from here
+  def merged_reason(branch)
+    repo.merged(branch) || begin
+      say "warning: couldn't fetch from #{repo.remote}" unless repo.fetch
+      repo.merged(branch, github: true)
+    end
+  end
+
+  def why_kept(branch)
+    pushed = repo.remote_branch?(branch) &&
+      repo.git.ok?("merge-base", "--is-ancestor", "refs/heads/#{branch}", "#{repo.remote}/#{branch}")
+    "it isn't merged, #{pushed ? "though #{repo.remote} has all of it" : 'and has commits that are only here'}. " \
+      "To delete it: git branch -D #{branch}"
+  end
+
+  def dry_run
+    say "remove    #{worktree.path}"
+    Step.all(config["teardown"]).each { |step| say "teardown  #{checkout.expand(step.command)}" }
+    say "drop      #{drop_databases_step.env['WORKTREE_DATABASES']}" if drop_databases_step
+    Step.all(config["after_remove"]).each { |step| say "then      #{checkout.expand(step.command)}" }
+    return unless worktree.branch
+
+    say "branch    #{worktree.branch}: #{repo.merged(worktree.branch) || "not merged, as far as this checkout knows"}"
+  end
+end
+
+begin
+  WorktreeStop.new(WorktreeStop.parse(ARGV)).call
+rescue GitWorktrees::Error, OptionParser::ParseError => e
+  abort "git-worktree-stop: #{e.message}"
+end

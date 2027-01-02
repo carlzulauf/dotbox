@@ -1,0 +1,435 @@
+#!/usr/bin/env ruby
+
+# git worktree-start
+# ------------------
+# Make a git worktree for a branch that's ready to work in: config and keys
+# copied from the main checkout, direnv allowed, its own port and databases,
+# gems and packages installed, database and CSS built.
+#
+#     git worktree-start my-feature       # new branch from origin's main, or an existing one
+#     git worktree-start --pr 123         # a pull request's branch
+#     git worktree-start x --no-setup     # just the files, to read or edit
+#     cd "$(git worktree-start x)"        # only the path goes to stdout
+#
+# It's safe to run again: it finishes a setup that failed or was interrupted,
+# and otherwise just prints the path. `git worktree-stop` removes the worktree.
+#
+# More info: git-worktree-start -h
+#
+# Most projects need no configuration. For those that do, see
+# ~/.config/git/worktrees.yml.
+
+require_relative "../lib/git_worktrees"
+
+class WorktreeStart
+  include GitWorktrees
+
+  # Gitignored files that are copied when the main checkout has them
+  LOCAL_CONFIG = %w[
+    .env* .envrc .bundle/config .tool-versions mise.local.toml
+    config/**/* .claude/settings.local.json .vscode/*.json
+  ].freeze
+  LOCAL_CONFIG_MAX_SIZE = 1024 * 1024
+
+  def self.parse(argv)
+    options = { dir: Dir.pwd, fetch: true, setup: true }
+    parser = OptionParser.new do |o|
+      o.banner = <<~BANNER
+        Usage: git worktree-start [options] BRANCH
+
+        Makes a worktree for BRANCH in ../worktrees/<project>/<branch>, next to the
+        main checkout, and sets it up. Uses the local or remote branch if there is
+        one, or else starts a new one from the remote's primary branch.
+
+        Run it again to finish a setup that was interrupted. Prints the worktree's
+        path on stdout, and everything else on stderr.
+
+      BANNER
+      o.on("-f", "--from REF", "Start a new branch from REF, not the primary branch") { |ref| options[:from] = ref }
+      o.on("--pr NUMBER", Integer, "Use a GitHub pull request's branch") { |number| options[:pr] = number }
+      o.on("-p", "--path DIR", "Put the worktree at DIR") { |dir| options[:path] = dir }
+      o.on("-C DIR", "Run as if started in DIR") { |dir| options[:dir] = File.expand_path(dir) }
+      o.on("--no-setup", "Copy files, but don't install or build anything") { options[:setup] = false }
+      o.on("--setup", "Run the setup again, even if it finished") { options[:setup] = :again }
+      o.on("--no-fetch", "Don't fetch from the remote first") { options[:fetch] = false }
+      o.on("--allow", "Trust an .envrc that the primary branch doesn't have") { options[:allow] = true }
+      o.on("-n", "--dry-run", "Show what would happen, change nothing") { options[:dry_run] = true }
+      o.on("-v", "--verbose", "Show the setup's output as it runs") { options[:verbose] = true }
+      o.on("-h", "--help") { puts o; exit }
+    end
+    args = parser.parse(argv)
+    options[:branch] = args.shift
+    abort parser.help if args.any? || [options[:branch], options[:pr]].compact.size != 1
+
+    options
+  end
+
+  attr_reader :options, :repo, :config, :checkout, :branch
+
+  def initialize(options)
+    @options = options
+    @repo = Repo.new(options[:dir])
+    @config = Config.new(repo)
+    @branch = options[:branch]
+  end
+
+  def call
+    find_pull_request if options[:pr]
+    check_branch_name
+    return dry_run if options[:dry_run]
+
+    repo.lock do
+      find_or_create
+      checkout.save("slug" => checkout.slug, "port" => checkout.port) if checkout.state.empty?
+    end
+    finished = with_setup_lock { set_up }
+    puts checkout.path
+    exit 1 unless finished
+  end
+
+  private
+
+  def say(message = "") = GitWorktrees.say(message)
+
+  # -- the branch and its worktree ------------------------------------------
+
+  # A PR from this repository is just its branch. One from a fork could run
+  # anything, so it's checked out but not set up unless --allow says so.
+  def find_pull_request
+    number = options[:pr].to_s
+    out, err, status = Open3.capture3(CLEAN_ENV, "gh", "pr", "view", number,
+      "--json", "headRefName,isCrossRepository", chdir: repo.main)
+    raise Error, "can't find PR ##{number}: #{err.strip}" unless status.success?
+
+    pull = JSON.parse(out)
+    return @branch = pull["headRefName"] unless pull["isCrossRepository"]
+
+    @branch = "pr-#{number}"
+    @from_fork = true
+    return if options[:dry_run] || repo.branch?(branch)
+
+    repo.git.run!("fetch", "--quiet", repo.remote, "refs/pull/#{number}/head:refs/heads/#{branch}")
+  rescue Errno::ENOENT
+    raise Error, "--pr needs the gh command"
+  end
+
+  def check_branch_name
+    @branch = branch.delete_prefix("#{repo.remote}/") if repo.remote && repo.ref?("refs/remotes/#{branch}")
+    valid = !branch.start_with?("-") && repo.git.ok?("check-ref-format", "--branch", branch)
+    raise Error, "#{branch.inspect} isn't a valid branch name" unless valid
+  end
+
+  def path
+    @path ||= begin
+      # the slug and port depend on the path, so they can't be part of it
+      template = options[:path] || config["path"].gsub("{project}", repo.name).gsub("{branch}", branch)
+      File.expand_path(template, options[:path] ? Dir.pwd : repo.main)
+    end
+  end
+
+  def find_or_create
+    repo.git.run("worktree", "prune")
+    existing = repo.worktrees.find { |worktree| worktree.branch == branch }
+    if existing&.path == repo.main
+      raise Error, "#{branch} is checked out in the main checkout, #{repo.main}.\n" \
+                   "Switch that to another branch first, or work on it there."
+    end
+    if existing
+      say "#{branch} already has a worktree"
+      return @checkout = Checkout.new(repo, existing.path, branch)
+    end
+
+    create
+    @checkout = Checkout.new(repo, File.realpath(path), branch)
+  end
+
+  def create
+    if File.exist?(path) && !(File.directory?(path) && Dir.empty?(path))
+      raise Error, "#{path} already exists, and isn't a worktree for #{branch}"
+    end
+
+    if options[:fetch] && !repo.fetch
+      say "warning: couldn't fetch from #{repo.remote}; using what's here, which may be old"
+    end
+
+    FileUtils.mkdir_p(File.dirname(path))
+    repo.git.run!(*no_hooks, "worktree", "add", "--quiet", *branch_args)
+  end
+
+  def branch_args
+    if repo.branch?(branch)
+      note_if_behind
+      say "Checking out #{branch}"
+      [path, branch]
+    elsif repo.remote_branch?(branch)
+      say "Checking out #{branch} from #{repo.remote}"
+      ["--track", "-b", branch, path, "#{repo.remote}/#{branch}"]
+    else
+      from = options[:from] || config["from"] || repo.primary_ref
+      raise Error, "can't find #{from} to start #{branch} from" unless repo.ref?(from)
+
+      say "Creating #{branch} from #{from}"
+      note_if_unpushed(from)
+      ["--no-track", "-b", branch, path, from]
+    end
+  end
+
+  # Checkout hooks tend to need the files and dev environment that aren't
+  # there yet. Setup does their work once they are.
+  def no_hooks = config["hooks"] ? [] : ["-c", "core.hooksPath=#{File::NULL}"]
+
+  def note_if_behind
+    return unless repo.remote_branch?(branch)
+
+    behind = repo.git.read("rev-list", "--count", "#{branch}..#{repo.remote}/#{branch}").to_i
+    say "note: local #{branch} is #{behind} commits behind #{repo.remote}'s" if behind.positive?
+  end
+
+  def note_if_unpushed(from)
+    primary = repo.primary_branch
+    return unless from == "#{repo.remote}/#{primary}" && repo.branch?(primary)
+
+    ahead = repo.git.read("rev-list", "--count", "#{from}..#{primary}").to_i
+    say "note: leaves out #{ahead} unpushed commits on local #{primary}; --from #{primary} has them" if ahead.positive?
+  end
+
+  # -- setup -----------------------------------------------------------------
+
+  # Another start for the same branch waits for this one, then finds it done
+  def with_setup_lock
+    File.open("#{checkout.state_file}.lock", File::CREAT | File::RDWR) do |file|
+      unless file.flock(File::LOCK_EX | File::LOCK_NB)
+        say "Waiting for another git worktree-start to finish setting this up"
+        file.flock(File::LOCK_EX)
+      end
+      checkout.instance_variable_set(:@state, nil)
+      yield
+    end
+  end
+
+  def set_up
+    return true if checkout.state["setup"] == "done" && options[:setup] != :again
+
+    copy_files
+    write_env
+    allowed = allow_direnv
+    return true unless options[:setup]
+    return report_untrusted unless allowed
+
+    run_setup
+  end
+
+  def copy_files
+    sync_manifest
+    config.list("copy").each { |pattern| place(pattern, :copy) }
+    config.list("link").each { |pattern| place(pattern, :link) }
+    candidates = LOCAL_CONFIG.flat_map { |pattern| files(pattern) }.uniq
+    small = candidates.select { |file| File.size(File.join(repo.main, file)) <= LOCAL_CONFIG_MAX_SIZE }
+    ignored(small).each { |file| place_file(file, :copy) }
+
+    say "  ok    #{@placed.size} local config files from the main checkout" if @placed.to_a.any?
+  end
+
+  # git-wt-sync's list of files to copy or link, if the repo has one
+  def sync_manifest
+    manifest = File.join(repo.git.run!("rev-parse", "--path-format=absolute", "--git-common-dir"), "wt-sync.conf")
+    return unless File.exist?(manifest)
+
+    File.readlines(manifest, chomp: true).each do |line|
+      mode, pattern = line.sub(/#.*/, "").split(" ", 2)
+      next unless mode
+
+      pattern ? place(pattern.strip, mode.to_sym) : place(mode, :copy)
+    end
+  end
+
+  def place(pattern, mode) = files(pattern).each { |file| place_file(file, mode) }
+
+  # Files in the main checkout, less any that `skip` leaves out
+  def files(pattern)
+    Dir.glob(pattern, File::FNM_DOTMATCH, base: repo.main).select do |file|
+      File.file?(File.join(repo.main, file)) &&
+        config.list("skip").none? { |skip| File.fnmatch?(skip, file, File::FNM_PATHNAME | File::FNM_DOTMATCH) }
+    end
+  end
+
+  # Only what this branch ignores too, so nothing copied can be committed
+  def ignored(files)
+    return [] if files.empty?
+
+    checkout.git.run("check-ignore", "-z", "--stdin", stdin: files.join("\0")).out.split("\0")
+  end
+
+  def place_file(file, mode)
+    source = File.join(repo.main, file)
+    target = File.join(checkout.path, file)
+    return if File.exist?(target) || File.symlink?(target)
+
+    FileUtils.mkdir_p(File.dirname(target))
+    mode == :link ? File.symlink(source, target) : FileUtils.cp(source, target, preserve: true)
+    (@placed ||= []) << file
+  end
+
+  # A copied PORT would clash with the main checkout's server
+  def write_env
+    @placed.to_a.grep(/\A\.env/).each do |file|
+      env_file = EnvFile.new(File.join(checkout.path, file))
+      env_file.set("PORT", checkout.port) if env_file.port?
+    end
+
+    [config["env"], config["databases"]].each do |by_file|
+      by_file.to_h.each do |file, values|
+        next say("warning: #{file} isn't gitignored on this branch, so it wasn't written") if ignored([file]).empty?
+
+        values.each { |key, value| EnvFile.new(File.join(checkout.path, file)).set(key, checkout.expand(value)) }
+      end
+    end
+  end
+
+  # Trusts an .envrc that's the same as the main checkout's or the primary
+  # branch's. Any other came with this branch, and someone should read it.
+  def allow_direnv
+    return !@from_fork || options[:allow] unless File.exist?(envrc = File.join(checkout.path, ".envrc"))
+
+    trusted = options[:allow] || (!@from_fork && known_envrcs.include?(File.read(envrc).strip))
+    return false unless trusted
+
+    _, err, status = Open3.capture3(CLEAN_ENV, "direnv", "allow", envrc)
+    raise Error, "direnv allow failed: #{err.strip}" unless status.success?
+
+    true
+  rescue Errno::ENOENT
+    raise Error, "#{checkout.path} has an .envrc, but direnv isn't installed"
+  end
+
+  def known_envrcs
+    main = File.join(repo.main, ".envrc")
+    base = repo.git.read("merge-base", repo.primary_ref, "refs/heads/#{branch}")
+    committed = [repo.primary_ref, base].compact.map { |ref| repo.git.read("show", "#{ref}:.envrc") }
+    [*committed.compact, *(File.read(main) if File.exist?(main))].map(&:strip)
+  end
+
+  def report_untrusted
+    say "Not set up: #{@from_fork ? 'this PR is from a fork' : "this branch changes .envrc"}, and setup would run its code."
+    say "Once you've read it: git worktree-start #{branch} --allow"
+    false
+  end
+
+  def run_setup
+    checkout.save("setup" => "incomplete")
+    runner = StepRunner.new(checkout, verbose: options[:verbose])
+    results = setup_steps.map do |step|
+      result = runner.call(step)
+      if result == :failed
+        say "Setup stopped there. The full log is #{checkout.log_file}"
+        say "To carry on once it's fixed: git worktree-start #{branch}"
+        return false
+      end
+      result
+    end
+
+    if results.include?(:skipped)
+      say "To run what was skipped once that's up: git worktree-start #{branch}"
+    else
+      checkout.save("setup" => "done")
+    end
+    say "  port  #{checkout.port} is free for this worktree's server"
+    say "  note  this branch has no flake, so run things with: nix develop #{repo.main} -c ..." if checkout.borrows_flake?
+    true
+  end
+
+  def setup_steps
+    return Step.all(config["setup"] || []) if config.settings.key?("setup") && !config.list("setup").include?("auto")
+
+    steps = config.settings.key?("setup") ? config.list("setup") : ["auto"]
+    Step.all(steps.flat_map { |step| step == "auto" ? detected_steps : [step] })
+  end
+
+  # -- what a project needs, from the files it has --------------------------
+
+  def detected_steps = [bundle_step, packages_step, database_step, assets_step, css_step].compact
+
+  def bundle_step
+    "bundle check || bundle install" if file?("Gemfile")
+  end
+
+  def packages_step
+    return unless file?("package.json")
+
+    if file?("package-lock.json") then "npm ci --prefer-offline --no-audit --no-fund"
+    elsif file?("yarn.lock") then "yarn install --frozen-lockfile --prefer-offline"
+    elsif file?("pnpm-lock.yaml") then "pnpm install --frozen-lockfile --prefer-offline"
+    elsif file?("bun.lock") || file?("bun.lockb") then "bun install --frozen-lockfile"
+    end
+  end
+
+  # With a schema.rb that's ignored and wasn't copied, db:migrate builds the
+  # databases from the branch's own migrations, and writes one.
+  def database_step
+    return unless file?("bin/rails") && file?("config/database.yml")
+    unless own_database?
+      return say("  skip  db:prepare: its database is shared with the main checkout (see worktrees.yml's databases)")
+    end
+
+    tasks = Dir.glob("db/{schema.rb,structure.sql}", base: checkout.path).any? ? "db:prepare" : "db:prepare db:migrate"
+    command = "bin/rails #{tasks}"
+    command += " && RAILS_ENV=test bin/rails db:prepare" if config["databases"].to_h.any?
+    { "run" => command, "needs" => config["needs"], "hint" => config["hint"] }
+  end
+
+  def assets_step
+    return unless file?("bin/rails")
+
+    builders = { "tailwindcss-rails" => "tailwindcss:build", "dartsass-rails" => "dartsass:build",
+                 "jsbundling-rails" => "javascript:build", "cssbundling-rails" => "css:build" }
+    tasks = builders.filter_map { |gem, task| task if gem?(gem) }
+    "bin/rails #{tasks.join(' ')}" if tasks.any?
+  end
+
+  def css_step
+    return if gem?("cssbundling-rails") || !file?("package.json") || !file?("bin/rails")
+
+    "npm run build:css" if JSON.parse(read("package.json")).dig("scripts", "build:css")
+  end
+
+  # Migrating a database the main checkout also uses could break it, so it has
+  # to be configured per worktree, or be a SQLite file inside this one.
+  def own_database?
+    return true if config["databases"].to_h.any?
+
+    yaml = read("config/database.yml").lines.grep_v(/^\s*#/).join
+    development = yaml[/^development:.*?(?=^\S|\z)/m].to_s
+    paths = development.scan(/^\s*(?:database|url):\s*(.+)$/).flatten.map { |path| path.delete(%q("')).strip }
+    adapters = yaml.scan(/^\s*adapter:\s*(\S+)/).flatten.uniq
+    adapters == ["sqlite3"] && paths.any? && paths.none? { |path| path.start_with?("/", "~", "<%") }
+  end
+
+  def file?(name) = File.exist?(File.join(checkout.path, name))
+  def read(name) = File.read(File.join(checkout.path, name))
+  def gem?(name) = file?("Gemfile.lock") && read("Gemfile.lock").match?(/^    #{Regexp.escape(name)} \(/)
+
+  # -- dry run ---------------------------------------------------------------
+
+  def dry_run
+    existing = repo.worktrees.find { |worktree| worktree.branch == branch }
+    say "project   #{repo.name} (#{repo.main})"
+    say "worktree  #{existing ? "#{existing.path} (exists)" : path}"
+    source = if repo.branch?(branch) then "existing local branch"
+             elsif repo.remote_branch?(branch) then "existing branch on #{repo.remote}"
+             else "new, from #{options[:from] || config['from'] || repo.primary_ref}"
+             end
+    say "branch    #{branch} (#{source})"
+    say "config    #{config.settings.reject { |key, _| key == 'match' }.to_json}"
+    # the main checkout stands in for the worktree, to see what it would need
+    @checkout = Checkout.new(repo, repo.main, branch)
+    setup_steps.each { |step| say "setup     #{step.command.lines.first.strip}" }
+  end
+end
+
+begin
+  WorktreeStart.new(WorktreeStart.parse(ARGV)).call
+rescue GitWorktrees::Error, OptionParser::ParseError => e
+  abort "git-worktree-start: #{e.message}"
+rescue Interrupt
+  abort "git-worktree-start: interrupted; run it again to carry on"
+end

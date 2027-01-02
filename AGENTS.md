@@ -17,7 +17,9 @@
   puma-dev CA cert, checked in by `bin/install_nix`. Commit them when they change.
   nirvm's and phx's hardware files are hand-written (phx's holds its disko
   layout); never replace them with nixos-generate-config output.
-* home/ - Dotfiles symlinked to the user's home directory.
+* home/ - Dotfiles symlinked to the user's home directory. `git-worktree-start`
+  and `git-worktree-stop` share home/.local/lib/git_worktrees.rb; run
+  `ruby test/git_worktrees_test.rb` after changing any of them.
 * home-files/ - Dotfiles copied to the user's home directory.
 * hooks/ - Scripts executed after dotfiles are installed.
 
